@@ -1,0 +1,750 @@
+<!DOCTYPE html>
+<html lang="lv" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>py.lv — Minimālistisks Python 3 redaktors</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    }
+                }
+            }
+        }
+    </script>
+
+    <!-- Google Fonts: Inter & JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+
+    <!-- CodeMirror 5 -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/python/python.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/edit/closebrackets.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/edit/matchbrackets.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/selection/active-line.min.js"></script>
+
+    <!-- Pyodide CDN -->
+    <script src="https://cdn.jsdelivr.net/pyodide/v0.25.1/full/pyodide.js"></script>
+
+    <style>
+        /* Minimālistisks CodeMirror pielāgojums (Zinc / Slate palete) */
+        .CodeMirror {
+            height: 100% !important;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 14px;
+            line-height: 1.65;
+            padding: 12px 0;
+            background: transparent !important;
+        }
+
+        /* Gaišās tēmas sintakse */
+        html:not(.dark) .CodeMirror { color: #18181b; }
+        html:not(.dark) .CodeMirror-gutters { background: #ffffff; border-right: 1px solid #f4f4f5; }
+        html:not(.dark) .CodeMirror-linenumber { color: #a1a1aa; padding: 0 12px 0 8px; }
+        html:not(.dark) .CodeMirror-cursor { border-left: 1.5px solid #18181b; }
+        html:not(.dark) .CodeMirror-activeline-background { background: #f4f4f5; }
+        html:not(.dark) .cm-keyword { color: #2563eb; font-weight: 500; }
+        html:not(.dark) .cm-def { color: #0f172a; font-weight: 600; }
+        html:not(.dark) .cm-string { color: #059669; }
+        html:not(.dark) .cm-number { color: #d97706; }
+        html:not(.dark) .cm-comment { color: #a1a1aa; font-style: italic; }
+        html:not(.dark) .cm-builtin { color: #4f46e5; }
+        html:not(.dark) .cm-operator { color: #52525b; }
+
+        /* Tumšās tēmas sintakse */
+        html.dark .CodeMirror { color: #e4e4e7; }
+        html.dark .CodeMirror-gutters { background: #09090b; border-right: 1px solid #18181b; }
+        html.dark .CodeMirror-linenumber { color: #52525b; padding: 0 12px 0 8px; }
+        html.dark .CodeMirror-cursor { border-left: 1.5px solid #e4e4e7; }
+        html.dark .CodeMirror-activeline-background { background: #18181b; }
+        html.dark .cm-keyword { color: #60a5fa; font-weight: 500; }
+        html.dark .cm-def { color: #f4f4f5; font-weight: 600; }
+        html.dark .cm-string { color: #34d399; }
+        html.dark .cm-number { color: #fbbf24; }
+        html.dark .cm-comment { color: #52525b; font-style: italic; }
+        html.dark .cm-builtin { color: #818cf8; }
+        html.dark .cm-operator { color: #a1a1aa; }
+
+        /* Smalkas ritjoslas */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: rgba(113, 113, 122, 0.25); border-radius: 9999px; }
+        ::-webkit-scrollbar-thumb:hover { background: rgba(113, 113, 122, 0.45); }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+        /* Velkamā sadalītāja (Resizer) stils */
+        #resizer {
+            transition: background-color 0.15s ease;
+        }
+        #resizer:hover, #resizer.dragging {
+            background-color: #3b82f6;
+        }
+    </style>
+</head>
+<body class="bg-white text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100 h-screen flex flex-col overflow-hidden select-none antialiased">
+
+    <!-- Vienota, kompakta augšējā josla (48px) -->
+    <header class="h-12 border-b border-zinc-200 dark:border-zinc-800/80 px-3 flex items-center justify-between gap-2 shrink-0 bg-zinc-50/70 dark:bg-zinc-950">
+        
+        <!-- Kreisā puse: Minimālistisks logo + failu cilnes -->
+        <div class="flex items-center h-full min-w-0 flex-1 gap-2">
+            <!-- Logo -->
+            <div class="flex items-center gap-2 pr-2 border-r border-zinc-200 dark:border-zinc-800 shrink-0">
+                <span class="w-2 h-2 rounded-full bg-blue-500" id="engineDot" title="Ielādē Python..."></span>
+                <span class="font-mono font-semibold text-sm tracking-tight text-zinc-900 dark:text-zinc-100">py.lv</span>
+            </div>
+
+            <!-- Failu cilnes -->
+            <div id="tabsContainer" class="flex items-center gap-1 overflow-x-auto no-scrollbar h-full py-1.5">
+                <!-- Cilnes ģenerē JS -->
+            </div>
+
+            <!-- Jauna faila "+" poga -->
+            <button id="addFileBtn" class="w-7 h-7 rounded-md flex items-center justify-center text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-200/60 dark:hover:bg-zinc-800/80 transition shrink-0" title="Jauns fails">
+                <i class="fa-solid fa-plus text-xs"></i>
+            </button>
+        </div>
+
+        <!-- Labā puse: Piemēri, Rīku ikonas, Palaist poga -->
+        <div class="flex items-center gap-1.5 shrink-0">
+            <!-- Piemēru izvēlne -->
+            <div class="relative hidden sm:block">
+                <select id="examplesSelect" class="appearance-none bg-transparent hover:bg-zinc-200/60 dark:hover:bg-zinc-800/80 text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 text-xs font-medium rounded-md pl-2.5 pr-6 py-1.5 border border-zinc-200 dark:border-zinc-800 focus:outline-none cursor-pointer transition">
+                    <option value="" disabled selected>Piemēri</option>
+                    <option value="welcome">Sveika pasaule</option>
+                    <option value="calculator">Kalkulators</option>
+                    <option value="lists">Saraksti un cikli</option>
+                    <option value="guess">Minēšanas spēle</option>
+                </select>
+                <i class="fa-solid fa-chevron-down text-[9px] text-zinc-400 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+            </div>
+
+            <!-- Kopēt -->
+            <button id="copyBtn" class="w-8 h-8 rounded-md flex items-center justify-center text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100 hover:bg-zinc-200/60 dark:hover:bg-zinc-800/80 transition" title="Kopēt kodu">
+                <i class="fa-regular fa-copy text-xs"></i>
+            </button>
+
+            <!-- Lejupielādēt -->
+            <button id="downloadBtn" class="w-8 h-8 rounded-md flex items-center justify-center text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100 hover:bg-zinc-200/60 dark:hover:bg-zinc-800/80 transition" title="Lejupielādēt .py failu">
+                <i class="fa-solid fa-arrow-down-to-bracket fa-download text-xs"></i>
+            </button>
+
+            <!-- Gaišais / Tumšais režīms -->
+            <button id="themeToggle" class="w-8 h-8 rounded-md flex items-center justify-center text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100 hover:bg-zinc-200/60 dark:hover:bg-zinc-800/80 transition" title="Pārslēgt tēmu">
+                <i id="themeIcon" class="fa-solid fa-sun text-xs"></i>
+            </button>
+
+            <div class="w-px h-4 bg-zinc-200 dark:bg-zinc-800 mx-0.5"></div>
+
+            <!-- Palaist / Apturēt poga -->
+            <button id="runBtn" disabled class="h-8 px-3.5 rounded-md bg-zinc-900 hover:bg-zinc-800 dark:bg-zinc-100 dark:hover:bg-white text-white dark:text-zinc-950 disabled:opacity-40 disabled:cursor-not-allowed font-medium text-xs flex items-center gap-1.5 transition cursor-pointer" title="Palaist (Ctrl + Enter)">
+                <i class="fa-solid fa-play text-[10px]"></i>
+                <span>Palaist</span>
+            </button>
+
+            <button id="stopBtn" class="hidden h-8 px-3.5 rounded-md bg-rose-600 hover:bg-rose-500 text-white font-medium text-xs items-center gap-1.5 transition cursor-pointer" title="Apturēt izpildi">
+                <i class="fa-solid fa-stop text-[10px]"></i>
+                <span>Apturēt</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- Galvenā dalītā darba zona (Split-Pane) -->
+    <main id="workspace" class="flex-1 flex flex-col lg:flex-row overflow-hidden relative">
+        
+        <!-- KREISAIS PANELIS: Koda redaktors -->
+        <section id="editorPane" class="flex flex-col min-h-[45%] lg:min-h-0 lg:w-[55%] bg-white dark:bg-zinc-950 overflow-hidden">
+            <div class="flex-1 relative overflow-hidden select-text">
+                <textarea id="codeEditor"></textarea>
+            </div>
+        </section>
+
+        <!-- VELKAMAIS SADALĪTĀJS (Resizer) -->
+        <div id="resizer" class="h-1 lg:h-auto lg:w-1 bg-zinc-200 dark:bg-zinc-800/90 cursor-row-resize lg:cursor-col-resize shrink-0 z-10" title="Velciet, lai mainītu logu izmēru"></div>
+
+        <!-- LABAIS PANELIS: Minimālistiska konsole -->
+        <section id="consolePane" class="flex-1 flex flex-col min-h-[35%] lg:min-h-0 bg-zinc-50/50 dark:bg-[#0c0c0e] overflow-hidden">
+            
+            <!-- Konsoles virsraksta josla -->
+            <div class="h-9 border-b border-zinc-200/80 dark:border-zinc-800/80 px-4 flex items-center justify-between shrink-0">
+                <div class="flex items-center gap-2.5">
+                    <span class="text-[11px] font-medium uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Konsole</span>
+                    <span id="execMeta" class="text-[11px] font-mono text-zinc-400 dark:text-zinc-500"></span>
+                </div>
+                <button id="clearBtn" class="text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200 p-1 rounded transition" title="Notīrīt konsoli">
+                    <i class="fa-solid fa-eraser text-xs"></i>
+                </button>
+            </div>
+
+            <!-- Termināļa izvades un tiešās ievades apgabals -->
+            <div id="terminalOutput" class="flex-1 p-4 font-mono text-[13.5px] leading-relaxed overflow-y-auto select-text cursor-text">
+                <span class="text-zinc-400 dark:text-zinc-500 text-xs">Notiek Python 3.11 sagatavošana...</span>
+            </div>
+        </section>
+    </main>
+
+    <!-- Minimālistisks paziņojums (Toast) -->
+    <div id="toast" class="fixed bottom-4 right-4 z-50 px-3 py-1.5 rounded-md bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-medium opacity-0 pointer-events-none transition-opacity duration-200"></div>
+
+    <script>
+        /**
+         * py.lv — Minimālistiska Python 3.11 IDE pārlūkprogrammā
+         */
+
+        const STORAGE_KEY = 'py_lv_workspace_v2';
+
+        // --- 1. GATAVIE PIEMĒRI ---
+        const CODE_EXAMPLES = {
+            welcome: `# Sveicināti py.lv vidē!
+vards = input("Kā Tevi sauc? ")
+print(f"Sveiks, {vards or 'programmētāj'}! Laipni lūdzam Python 3.")`,
+
+            calculator: `# Vienkāršs kalkulators
+a = float(input("Pirmais skaitlis: "))
+op = input("Darbība (+, -, *, /): ").strip()
+b = float(input("Otrais skaitlis: "))
+
+if op == "+":
+    print(f"Rezultāts: {a + b}")
+elif op == "-":
+    print(f"Rezultāts: {a - b}")
+elif op == "*":
+    print(f"Rezultāts: {a * b}")
+elif op == "/":
+    print(f"Rezultāts: {a / b if b != 0 else 'Dalīšana ar 0 nav atļauta'}")
+else:
+    print("Nezināma darbība")`,
+
+            lists: `# Saraksti un cikli
+pilsetas = ["Rīga", "Smiltene", "Valmiera", "Liepāja", "Cēsis"]
+
+for i, pilseta in enumerate(pilsetas, 1):
+    print(f"{i}. {pilseta}")
+
+kvadrati = [x ** 2 for x in range(1, 6)]
+print("\\nKvadrāti:", kvadrati)`,
+
+            guess: `# Skaitļu minēšanas spēle
+import random
+
+slepenais = random.randint(1, 10)
+meginajumi = 0
+
+while True:
+    minejums = int(input("Uzmini skaitli (1–10): "))
+    meginajumi += 1
+    if minejums < slepenais:
+        print("Par mazu!")
+    elif minejums > slepenais:
+        print("Par lielu!")
+    else:
+        print(f"Pareizi! Uzminēji ar {meginajumi}. reizi.")
+        break`
+        };
+
+        // --- 2. STĀVOKLIS UN LOCALSTORAGE ---
+        const defaultFiles = [
+            { id: 'f-1', name: 'main.py', content: CODE_EXAMPLES.welcome },
+            { id: 'f-2', name: 'utils.py', content: '# Palīgfunkcijas (import utils)\n\ndef sveiciens(vards):\n    return f"Sveiks no utils.py, {vards}!"\n' }
+        ];
+
+        let state = loadWorkspace();
+
+        function loadWorkspace() {
+            try {
+                const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+                if (saved && Array.isArray(saved.files) && saved.files.length > 0) {
+                    return saved;
+                }
+            } catch (e) {}
+            return {
+                files: defaultFiles,
+                activeFileId: 'f-1',
+                darkMode: true
+            };
+        }
+
+        function saveWorkspace() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+            } catch (e) {}
+        }
+
+        // --- 3. DOM ELEMENTI ---
+        const tabsContainer = document.getElementById('tabsContainer');
+        const terminalOutput = document.getElementById('terminalOutput');
+        const runBtn = document.getElementById('runBtn');
+        const stopBtn = document.getElementById('stopBtn');
+        const clearBtn = document.getElementById('clearBtn');
+        const execMeta = document.getElementById('execMeta');
+        const engineDot = document.getElementById('engineDot');
+
+        let pyodideInstance = null;
+        let isRunning = false;
+        let activeInputCancel = null;
+
+        // --- 4. TĒMAS PĀRVALDĪBA ---
+        function applyTheme() {
+            document.documentElement.classList.toggle('dark', state.darkMode);
+            document.getElementById('themeIcon').className = state.darkMode ? 'fa-solid fa-sun text-xs' : 'fa-solid fa-moon text-xs';
+        }
+        applyTheme();
+
+        document.getElementById('themeToggle').addEventListener('click', () => {
+            state.darkMode = !state.darkMode;
+            applyTheme();
+            saveWorkspace();
+        });
+
+        // --- 5. CODEMIRROR REDAKTORS ---
+        const editor = CodeMirror.fromTextArea(document.getElementById('codeEditor'), {
+            mode: { name: 'python', version: 3, singleLineStringErrors: false },
+            lineNumbers: true,
+            indentUnit: 4,
+            tabSize: 4,
+            indentWithTabs: false,
+            autoCloseBrackets: true,
+            matchBrackets: true,
+            styleActiveLine: true,
+            extraKeys: {
+                "Tab": (cm) => cm.somethingSelected() ? cm.indentSelection("add") : cm.replaceSelection("    ", "end"),
+                "Ctrl-Enter": () => { if (!isRunning && pyodideInstance) runPythonCode(); },
+                "Cmd-Enter": () => { if (!isRunning && pyodideInstance) runPythonCode(); }
+            }
+        });
+
+        const initialFile = state.files.find(f => f.id === state.activeFileId) || state.files[0];
+        state.activeFileId = initialFile.id;
+        editor.setValue(initialFile.content);
+
+        editor.on('change', () => {
+            const current = state.files.find(f => f.id === state.activeFileId);
+            if (current) {
+                current.content = editor.getValue();
+                saveWorkspace();
+            }
+        });
+
+        // --- 6. PAZIŅOJUMI (TOAST) ---
+        let toastTimer = null;
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            toast.textContent = msg;
+            toast.classList.remove('opacity-0');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => toast.classList.add('opacity-0'), 2000);
+        }
+
+        // --- 7. FAILU CIĻŅU (TABS) PĀRVALDĪBA ---
+        function renderTabs() {
+            tabsContainer.innerHTML = '';
+            state.files.forEach(file => {
+                const isActive = file.id === state.activeFileId;
+                const tab = document.createElement('div');
+                tab.className = `group h-7 px-2.5 rounded-md flex items-center gap-1.5 text-xs font-mono cursor-pointer transition shrink-0 ${
+                    isActive
+                        ? 'bg-white dark:bg-zinc-800/90 text-zinc-900 dark:text-zinc-100 border border-zinc-200 dark:border-zinc-700/80 font-medium'
+                        : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200 hover:bg-zinc-200/50 dark:hover:bg-zinc-900 border border-transparent'
+                }`;
+
+                const nameSpan = document.createElement('span');
+                nameSpan.textContent = file.name;
+                tab.appendChild(nameSpan);
+
+                // Pārslēgt failu
+                tab.addEventListener('click', (e) => {
+                    if (e.target.closest('.close-tab')) return;
+                    if (state.activeFileId !== file.id) {
+                        state.activeFileId = file.id;
+                        editor.setValue(file.content);
+                        saveWorkspace();
+                        renderTabs();
+                        editor.focus();
+                    }
+                });
+
+                // Dubultklikšķis pārdēvēšanai tieši cilnē (inline edit)
+                tab.addEventListener('dblclick', (e) => {
+                    if (e.target.closest('.close-tab')) return;
+                    startInlineRename(tab, nameSpan, file);
+                });
+
+                // Aizvēršanas poga, ja ir vairāk par 1 failu
+                if (state.files.length > 1) {
+                    const closeBtn = document.createElement('button');
+                    closeBtn.className = 'close-tab ml-0.5 text-zinc-400 hover:text-rose-500 opacity-0 group-hover:opacity-100 transition';
+                    closeBtn.innerHTML = '<i class="fa-solid fa-xmark text-[10px]"></i>';
+                    closeBtn.title = 'Aizvērt failu';
+                    closeBtn.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        deleteFile(file.id);
+                    });
+                    tab.appendChild(closeBtn);
+                }
+
+                tabsContainer.appendChild(tab);
+            });
+        }
+
+        function startInlineRename(tab, nameSpan, file) {
+            const input = document.createElement('input');
+            input.type = 'text';
+            input.value = file.name;
+            input.className = 'bg-zinc-100 dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 font-mono text-xs px-1 py-0.5 rounded outline-none border border-blue-500 w-24';
+            
+            tab.replaceChild(input, nameSpan);
+            input.focus();
+            input.select();
+
+            const finish = () => {
+                let newName = input.value.trim().replace(/[^a-zA-Z0-9_.-]/g, '_');
+                if (newName) {
+                    if (!newName.endsWith('.py')) newName += '.py';
+                    if (!state.files.some(f => f.name === newName && f.id !== file.id)) {
+                        file.name = newName;
+                        saveWorkspace();
+                    } else {
+                        showToast('Fails ar šādu nosaukumu jau eksistē');
+                    }
+                }
+                renderTabs();
+            };
+
+            input.addEventListener('blur', finish);
+            input.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') input.blur();
+                if (e.key === 'Escape') renderTabs();
+            });
+        }
+
+        document.getElementById('addFileBtn').addEventListener('click', () => {
+            let idx = state.files.length + 1;
+            let name = `fails_${idx}.py`;
+            while (state.files.some(f => f.name === name)) {
+                idx++;
+                name = `fails_${idx}.py`;
+            }
+            const newFile = { id: 'f-' + Date.now(), name, content: `# ${name}\n` };
+            state.files.push(newFile);
+            state.activeFileId = newFile.id;
+            editor.setValue(newFile.content);
+            saveWorkspace();
+            renderTabs();
+            editor.focus();
+        });
+
+        function deleteFile(id) {
+            if (state.files.length <= 1) return;
+            const idx = state.files.findIndex(f => f.id === id);
+            state.files.splice(idx, 1);
+            if (state.activeFileId === id) {
+                const next = state.files[Math.max(0, idx - 1)];
+                state.activeFileId = next.id;
+                editor.setValue(next.content);
+            }
+            saveWorkspace();
+            renderTabs();
+        }
+
+        // --- 8. RĪKU DARBĪBAS (PIEMĒRI, KOPĒT, LEJUPIELĀDĒT) ---
+        document.getElementById('examplesSelect').addEventListener('change', (e) => {
+            const key = e.target.value;
+            if (CODE_EXAMPLES[key]) {
+                const current = state.files.find(f => f.id === state.activeFileId);
+                if (current) {
+                    current.content = CODE_EXAMPLES[key];
+                    editor.setValue(CODE_EXAMPLES[key]);
+                    saveWorkspace();
+                }
+            }
+            e.target.selectedIndex = 0;
+        });
+
+        document.getElementById('copyBtn').addEventListener('click', () => {
+            const ta = document.createElement('textarea');
+            ta.value = editor.getValue();
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            document.body.removeChild(ta);
+            showToast('Nokopēts starpliktuvē');
+        });
+
+        document.getElementById('downloadBtn').addEventListener('click', () => {
+            const current = state.files.find(f => f.id === state.activeFileId);
+            if (!current) return;
+            const blob = new Blob([current.content], { type: 'text/x-python;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = current.name;
+            a.click();
+            URL.revokeObjectURL(url);
+        });
+
+        // --- 9. VELKAMAIS SADALĪTĀJS (SPLIT-PANE RESIZER) ---
+        const resizer = document.getElementById('resizer');
+        const editorPane = document.getElementById('editorPane');
+        const workspace = document.getElementById('workspace');
+        let isDragging = false;
+
+        resizer.addEventListener('mousedown', () => {
+            isDragging = true;
+            resizer.classList.add('dragging');
+            document.body.style.cursor = window.innerWidth >= 1024 ? 'col-resize' : 'row-resize';
+        });
+
+        window.addEventListener('mousemove', (e) => {
+            if (!isDragging) return;
+            const rect = workspace.getBoundingClientRect();
+            if (window.innerWidth >= 1024) {
+                const pct = Math.min(80, Math.max(20, ((e.clientX - rect.left) / rect.width) * 100));
+                editorPane.style.width = `${pct}%`;
+            } else {
+                const pct = Math.min(80, Math.max(20, ((e.clientY - rect.top) / rect.height) * 100));
+                editorPane.style.height = `${pct}%`;
+            }
+            editor.refresh();
+        });
+
+        window.addEventListener('mouseup', () => {
+            if (isDragging) {
+                isDragging = false;
+                resizer.classList.remove('dragging');
+                document.body.style.cursor = '';
+            }
+        });
+
+        // --- 10. TERMINĀLIS UN TIEŠĀ INPUT() IEVADE PAŠĀ KONSOLĒ ---
+        function appendTerminal(text, type = 'stdout') {
+            const span = document.createElement('span');
+            if (type === 'stderr') {
+                span.className = 'text-rose-600 dark:text-rose-400 whitespace-pre-wrap break-words';
+            } else if (type === 'input-echo') {
+                span.className = 'text-blue-600 dark:text-blue-400 font-medium whitespace-pre-wrap break-words';
+            } else {
+                span.className = 'text-zinc-800 dark:text-zinc-200 whitespace-pre-wrap break-words';
+            }
+            span.textContent = text;
+            terminalOutput.appendChild(span);
+            terminalOutput.scrollTop = terminalOutput.scrollHeight;
+        }
+
+        function clearTerminal() {
+            terminalOutput.innerHTML = '';
+            execMeta.textContent = '';
+        }
+
+        clearBtn.addEventListener('click', clearTerminal);
+
+        // Klikšķinot jebkur konsolē, fokusē aktīvo input() lauku, ja tāds ir
+        terminalOutput.addEventListener('click', () => {
+            const activeField = terminalOutput.querySelector('input.inline-stdin');
+            if (activeField) activeField.focus();
+        });
+
+        // Tiešs, iebūvēts ievades lauks konsoles rindā priekš Python input()
+        window.js_inline_input = function(promptText) {
+            return new Promise((resolve, reject) => {
+                if (promptText) {
+                    appendTerminal(String(promptText), 'stdout');
+                }
+
+                const input = document.createElement('input');
+                input.type = 'text';
+                input.autocomplete = 'off';
+                input.spellcheck = false;
+                input.className = 'inline-stdin bg-transparent border-b border-blue-500 text-blue-600 dark:text-blue-400 font-mono text-[13.5px] outline-none px-0.5 min-w-[120px] max-w-full';
+
+                terminalOutput.appendChild(input);
+                terminalOutput.scrollTop = terminalOutput.scrollHeight;
+                input.focus();
+
+                const cleanup = () => {
+                    input.removeEventListener('keydown', onKeyDown);
+                    activeInputCancel = null;
+                };
+
+                const onKeyDown = (e) => {
+                    if (e.key === 'Enter') {
+                        e.preventDefault();
+                        const val = input.value;
+                        cleanup();
+                        input.remove();
+                        appendTerminal(val + '\n', 'input-echo');
+                        resolve(val);
+                    }
+                };
+
+                activeInputCancel = () => {
+                    cleanup();
+                    input.remove();
+                    appendTerminal('^C\n', 'stderr');
+                    reject(new Error('KeyboardInterrupt: Izpildi apturēja lietotājs.'));
+                };
+
+                input.addEventListener('keydown', onKeyDown);
+            });
+        };
+
+        // --- 11. PYODIDE DZINĒJS UN KODA IZPILDĪŠANA ---
+        async function initPyodide() {
+            try {
+                pyodideInstance = await loadPyodide({
+                    stdout: (t) => appendTerminal(t + '\n', 'stdout'),
+                    stderr: (t) => appendTerminal(t + '\n', 'stderr')
+                });
+                engineDot.className = 'w-2 h-2 rounded-full bg-emerald-500';
+                engineDot.title = 'Python 3.11 gatavs';
+                runBtn.disabled = false;
+                clearTerminal();
+            } catch (err) {
+                engineDot.className = 'w-2 h-2 rounded-full bg-rose-500';
+                clearTerminal();
+                appendTerminal(`Kļūda ielādējot Python dzinēju: ${err.message}`, 'stderr');
+            }
+        }
+
+        function setRunningUI(running) {
+            isRunning = running;
+            if (running) {
+                runBtn.classList.add('hidden');
+                stopBtn.classList.remove('hidden');
+                stopBtn.classList.add('flex');
+            } else {
+                stopBtn.classList.add('hidden');
+                stopBtn.classList.remove('flex');
+                runBtn.classList.remove('hidden');
+            }
+        }
+
+        stopBtn.addEventListener('click', () => {
+            if (activeInputCancel) activeInputCancel();
+        });
+
+        async function runPythonCode() {
+            if (!pyodideInstance || isRunning) return;
+
+            setRunningUI(true);
+            clearTerminal();
+            const current = state.files.find(f => f.id === state.activeFileId);
+
+            try {
+                // Ieraksta visus failus virtuālajā failu sistēmā, lai strādātu importi
+                for (const f of state.files) {
+                    pyodideInstance.FS.writeFile(f.name, f.content, { encoding: 'utf8' });
+                }
+
+                // Pārtver stdout/stderr un piesaista tiešo input()
+                await pyodideInstance.runPythonAsync(`
+import sys, builtins, js
+
+class _Stream:
+    def __init__(self, kind): self.kind = kind
+    def write(self, s):
+        if s: js.appendTerminal(s, self.kind)
+        return len(s)
+    def flush(self): pass
+
+sys.stdout = _Stream('stdout')
+sys.stderr = _Stream('stderr')
+
+async def _async_input(prompt=""):
+    return await js.js_inline_input(str(prompt))
+
+builtins.input = _async_input
+`);
+
+                // AST transformācija, lai parasts sinhronais input() darbotos asinhroni bez freeze
+                const runnerScript = `
+import ast
+
+class _InputTransformer(ast.NodeTransformer):
+    def visit_FunctionDef(self, node):
+        uses_input = any(
+            isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == 'input'
+            for n in ast.walk(node)
+        )
+        if uses_input:
+            self.generic_visit(node)
+            return ast.copy_location(ast.AsyncFunctionDef(
+                name=node.name, args=node.args, body=node.body,
+                decorator_list=node.decorator_list, returns=node.returns,
+                type_comment=getattr(node, 'type_comment', None)
+            ), node)
+        return self.generic_visit(node)
+
+    def visit_Call(self, node):
+        self.generic_visit(node)
+        if isinstance(node.func, ast.Name) and node.func.id == 'input':
+            return ast.copy_location(ast.Await(value=node), node)
+        return node
+
+with open(${JSON.stringify(current.name)}, "r", encoding="utf-8") as _f:
+    _src = _f.read()
+
+_tree = _InputTransformer().visit(ast.parse(_src, filename=${JSON.stringify(current.name)}))
+_async_funcs = {n.name for n in ast.walk(_tree) if isinstance(n, ast.AsyncFunctionDef)}
+
+class _CallTransformer(ast.NodeTransformer):
+    def visit_Call(self, node):
+        self.generic_visit(node)
+        if isinstance(node.func, ast.Name) and node.func.id in _async_funcs:
+            return ast.copy_location(ast.Await(value=node), node)
+        return node
+
+_tree = _CallTransformer().visit(_tree)
+ast.fix_missing_locations(_tree)
+
+_main_fn = ast.AsyncFunctionDef(
+    name="__py_lv_entry__",
+    args=ast.arguments(posonlyargs=[], args=[], kwonlyargs=[], kw_defaults=[], defaults=[]),
+    body=_tree.body,
+    decorator_list=[]
+)
+_mod = ast.Module(body=[_main_fn], type_ignores=[])
+ast.fix_missing_locations(_mod)
+
+_ns = {"__name__": "__main__", "__file__": ${JSON.stringify(current.name)}}
+exec(compile(_mod, filename=${JSON.stringify(current.name)}, mode="exec"), _ns)
+await _ns["__py_lv_entry__"]()
+`;
+
+                const t0 = performance.now();
+                await pyodideInstance.runPythonAsync(runnerScript);
+                const elapsed = ((performance.now() - t0) / 1000).toFixed(2);
+                execMeta.textContent = `Pabeigts ${elapsed}s`;
+            } catch (err) {
+                let msg = err.message || String(err);
+                const tbIdx = msg.indexOf('Traceback (most recent call last):');
+                if (tbIdx !== -1) msg = msg.slice(tbIdx);
+                appendTerminal(msg + '\n', 'stderr');
+                execMeta.textContent = 'Kļūda';
+            } finally {
+                setRunningUI(false);
+            }
+        }
+
+        runBtn.addEventListener('click', runPythonCode);
+
+        // --- 12. SĀKOTNĒJĀ INICIALIZĀCIJA ---
+        renderTabs();
+        window.addEventListener('load', initPyodide);
+    </script>
+</body>
+</html>
