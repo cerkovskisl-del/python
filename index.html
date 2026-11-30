@@ -40,6 +40,14 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/fold/foldcode.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/fold/foldgutter.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/fold/indent-fold.min.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/dialog/dialog.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/dialog/dialog.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/search/searchcursor.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/search/search.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/search/jump-to-line.min.js"></script>
+
+    <!-- JSZip arhīvu izveidei -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 
     <!-- Pyodide CDN -->
     <script src="https://cdn.jsdelivr.net/pyodide/v0.25.1/full/pyodide.js"></script>
@@ -135,6 +143,47 @@
         body.zen-mode #statusBar {
             display: none !important;
         }
+
+        /* Minimālistisks CodeMirror meklēšanas logs (Ctrl+F / Ctrl+H) */
+        .CodeMirror-dialog {
+            background: #ffffff !important;
+            color: #18181b !important;
+            border-bottom: 1px solid #e4e4e7 !important;
+            font-family: 'Inter', sans-serif !important;
+            font-size: 12px !important;
+            padding: 6px 12px !important;
+            z-index: 20 !important;
+        }
+        html.dark .CodeMirror-dialog {
+            background: #131418 !important;
+            color: #e4e4e7 !important;
+            border-bottom: 1px solid #27272a !important;
+        }
+        .CodeMirror-dialog input {
+            background: transparent !important;
+            border: 1px solid #d4d4d8 !important;
+            border-radius: 5px !important;
+            padding: 2px 7px !important;
+            font-family: 'JetBrains Mono', monospace !important;
+            font-size: 12px !important;
+            color: inherit !important;
+            outline: none !important;
+        }
+        html.dark .CodeMirror-dialog input {
+            border-color: #3f3f46 !important;
+        }
+        .CodeMirror-dialog input:focus {
+            border-color: #3b82f6 !important;
+        }
+        .CodeMirror-dialog button {
+            background: #27272a !important;
+            color: #f4f4f5 !important;
+            border-radius: 4px !important;
+            padding: 2px 8px !important;
+            font-size: 11px !important;
+            margin-left: 4px !important;
+            cursor: pointer;
+        }
     </style>
 </head>
 <body class="bg-[#fafafa] text-zinc-900 dark:bg-[#0d0e11] dark:text-zinc-100 h-screen flex flex-col overflow-hidden select-none antialiased">
@@ -164,13 +213,18 @@
             </button>
         </div>
 
-        <!-- Labā puse: Komandu palete, Ātrās ikonas, Palaist poga -->
+        <!-- Labā puse: Komandu palete, Ātrās ikonas, Dalīties, Konts, Palaist -->
         <div class="flex items-center gap-1 shrink-0">
             <!-- Komandu paletes palaidējs (Ctrl+K) -->
-            <button id="cmdPaletteBtn" class="h-7 px-2 rounded-md border border-zinc-200/90 dark:border-zinc-800 bg-white/60 dark:bg-zinc-900/60 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 text-xs flex items-center gap-2 transition mr-1" title="Komandu palete (Ctrl+K)">
+            <button id="cmdPaletteBtn" class="h-7 px-2 rounded-md border border-zinc-200/90 dark:border-zinc-800 bg-white/60 dark:bg-zinc-900/60 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 text-xs flex items-center gap-2 transition mr-0.5" title="Komandu palete (Ctrl+K)">
                 <i class="fa-solid fa-magnifying-glass text-[10px]"></i>
                 <span class="hidden md:inline text-[11px]">Komandas</span>
                 <kbd class="hidden sm:inline-block font-mono text-[10px] px-1 py-0.2 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400 border border-zinc-200/70 dark:border-zinc-700/70">⌘K</kbd>
+            </button>
+
+            <!-- Pakotņu pārvaldnieks (micropip) -->
+            <button id="pkgBtn" class="w-7 h-7 rounded-md flex items-center justify-center text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100 hover:bg-zinc-200/60 dark:hover:bg-zinc-800/80 transition" title="Python pakotnes (micropip)">
+                <i class="fa-solid fa-cube text-xs"></i>
             </button>
 
             <!-- Augšupielādēt .py -->
@@ -179,12 +233,12 @@
             </button>
 
             <!-- Lejupielādēt .py -->
-            <button id="downloadBtn" class="w-7 h-7 rounded-md flex items-center justify-center text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100 hover:bg-zinc-200/60 dark:hover:bg-zinc-800/80 transition" title="Lejupielādēt .py failu">
-                <i class="fa-solid fa-arrow-down-to-bracket fa-download text-xs"></i>
+            <button id="downloadBtn" class="w-7 h-7 rounded-md flex items-center justify-center text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100 hover:bg-zinc-200/60 dark:hover:bg-zinc-800/80 transition" title="Lejupielādēt .py failu (vai ZIP caur Ctrl+K)">
+                <i class="fa-solid fa-download text-xs"></i>
             </button>
 
             <!-- Zen / Fokusa režīms -->
-            <button id="zenBtn" class="w-7 h-7 rounded-md flex items-center justify-center text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100 hover:bg-zinc-200/60 dark:hover:bg-zinc-800/80 transition" title="Fokusa režīms (Alt+Z)">
+            <button id="zenBtn" class="hidden sm:flex w-7 h-7 rounded-md items-center justify-center text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100 hover:bg-zinc-200/60 dark:hover:bg-zinc-800/80 transition" title="Fokusa režīms (Alt+Z)">
                 <i class="fa-solid fa-expand text-xs"></i>
             </button>
 
@@ -193,7 +247,19 @@
                 <i id="themeIcon" class="fa-solid fa-sun text-xs"></i>
             </button>
 
-            <div class="w-px h-4 bg-zinc-200 dark:bg-zinc-800 mx-1"></div>
+            <!-- Dalīties (Share) poga -->
+            <button id="shareBtn" class="h-7 px-2.5 rounded-md border border-zinc-200/90 dark:border-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-800/90 text-zinc-700 dark:text-zinc-300 text-xs font-medium flex items-center gap-1.5 transition cursor-pointer" title="Dalīties ar kodu (kopēt publisku saiti)">
+                <i class="fa-solid fa-share-nodes text-[10px] text-zinc-400"></i>
+                <span class="hidden sm:inline">Dalīties</span>
+            </button>
+
+            <!-- Lietotāja konts / Ielogoties -->
+            <button id="accountBtn" class="h-7 px-2.5 rounded-md border border-zinc-200/90 dark:border-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-800/90 text-zinc-700 dark:text-zinc-300 text-xs font-medium flex items-center gap-1.5 transition cursor-pointer" title="Firebase konts un mākoņa sinhronizācija">
+                <span id="accountDot" class="w-1.5 h-1.5 rounded-full bg-zinc-400"></span>
+                <span id="accountBtnLabel" class="max-w-[96px] truncate">Ielogoties</span>
+            </button>
+
+            <div class="w-px h-4 bg-zinc-200 dark:bg-zinc-800 mx-0.5"></div>
 
             <!-- Palaist / Apturēt poga -->
             <button id="runBtn" disabled class="h-7 px-3 rounded-md bg-zinc-900 hover:bg-zinc-800 dark:bg-zinc-100 dark:hover:bg-white text-white dark:text-zinc-950 disabled:opacity-40 disabled:cursor-not-allowed font-medium text-xs flex items-center gap-1.5 transition cursor-pointer shadow-xs" title="Palaist (Ctrl+Enter)">
@@ -207,6 +273,23 @@
             </button>
         </div>
     </header>
+
+    <!-- Koplietotā koda (Shared View / Fork) paziņojuma josla -->
+    <div id="sharedBanner" class="hidden h-9 border-b border-blue-500/20 bg-blue-500/5 dark:bg-blue-500/10 px-3.5 flex items-center justify-between gap-2 text-xs shrink-0">
+        <div class="flex items-center gap-2 text-blue-700 dark:text-blue-300 min-w-0">
+            <i class="fa-solid fa-code-branch text-[11px] shrink-0"></i>
+            <span id="sharedBannerText" class="truncate font-medium">Atvērts koplietots kods (tikai priekšskatījums, tavi lokālie faili nav pārrakstīti).</span>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+            <button id="forkSharedBtn" class="h-6 px-2.5 rounded bg-blue-600 hover:bg-blue-500 text-white font-medium text-[11px] flex items-center gap-1.5 transition cursor-pointer">
+                <i class="fa-solid fa-code-fork text-[10px]"></i>
+                <span>Saglabāt savos failos (Fork)</span>
+            </button>
+            <button id="dismissSharedBtn" class="h-6 px-2 rounded text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200 hover:bg-zinc-200/60 dark:hover:bg-zinc-800 text-[11px] transition cursor-pointer" title="Atgriezties savā darba vidē">
+                Atcelt
+            </button>
+        </div>
+    </div>
 
     <!-- Peldoša poga iziešanai no Zen režīma -->
     <button id="exitZenBtn" class="hidden fixed top-3 right-3 z-40 h-7 px-2.5 rounded-md bg-zinc-900/90 dark:bg-zinc-800/90 text-zinc-100 border border-zinc-700/80 text-[11px] font-medium items-center gap-1.5 shadow-lg backdrop-blur-xs hover:bg-zinc-800 transition" title="Iziet no fokusa režīma (Esc / Alt+Z)">
@@ -259,17 +342,25 @@
 
     <!-- Smalka apakšējā statusa josla (24px) -->
     <footer id="statusBar" class="h-6 border-t border-zinc-200/80 dark:border-zinc-800/80 px-3 flex items-center justify-between text-[11px] font-mono text-zinc-500 dark:text-zinc-400 bg-[#fafafa] dark:bg-[#0d0e11] shrink-0">
-        <div class="flex items-center gap-3">
-            <span class="flex items-center gap-1.5">
+        <div class="flex items-center gap-3 min-w-0">
+            <span class="flex items-center gap-1.5 shrink-0">
                 <span id="statusDot" class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
                 <span id="engineStatusText">Ielādē Python 3.11...</span>
             </span>
-            <span id="statusExecBadge" class="hidden px-1.5 py-0.2 rounded bg-zinc-200/70 dark:bg-zinc-800/90 text-zinc-700 dark:text-zinc-300 text-[10px]"></span>
+            <button id="syncStatusBtn" type="button" class="flex items-center gap-1.5 text-zinc-400 dark:text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 transition truncate" title="Mākoņa sinhronizācijas stāvoklis">
+                <i id="syncIcon" class="fa-solid fa-hard-drive text-[10px]"></i>
+                <span id="syncStatusText">Lokāli</span>
+            </button>
+            <span id="statusExecBadge" class="hidden px-1.5 py-0.2 rounded bg-zinc-200/70 dark:bg-zinc-800/90 text-zinc-700 dark:text-zinc-300 text-[10px] shrink-0"></span>
         </div>
-        <div class="flex items-center gap-3">
+        <div class="flex items-center gap-3 shrink-0">
+            <button id="statusPkgBtn" type="button" class="hover:text-zinc-800 dark:hover:text-zinc-200 transition flex items-center gap-1" title="Instalēt Python pakotnes (micropip)">
+                <i class="fa-solid fa-cube text-[9px]"></i>
+                <span id="installedPkgCount">0 pakotnes</span>
+            </button>
             <span id="cursorPos">Ln 1, Col 1</span>
             <span class="hidden sm:inline text-zinc-400 dark:text-zinc-600">UTF-8</span>
-            <span class="hidden sm:inline text-zinc-400 dark:text-zinc-600">4 atstarpes</span>
+            <span class="hidden md:inline text-zinc-400 dark:text-zinc-600">4 atstarpes</span>
         </div>
     </footer>
 
@@ -289,17 +380,229 @@
         </div>
     </div>
 
+    <!-- Pakotņu pārvaldnieka modālais logs (micropip) -->
+    <div id="pkgModal" class="hidden fixed inset-0 z-50 bg-black/40 dark:bg-black/60 backdrop-blur-[2px] flex items-start justify-center pt-[14vh] px-4">
+        <div class="w-full max-w-md rounded-xl bg-white dark:bg-[#131418] border border-zinc-200 dark:border-zinc-800 shadow-2xl overflow-hidden flex flex-col">
+            <div class="px-4 py-3 border-b border-zinc-200/80 dark:border-zinc-800/80 flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <i class="fa-solid fa-cube text-xs text-blue-500"></i>
+                    <h3 class="text-xs font-semibold tracking-tight">Python pakotnes (Pyodide micropip)</h3>
+                </div>
+                <button id="closePkgModal" class="text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 text-xs">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <div class="p-4 space-y-3">
+                <form id="pkgInstallForm" class="flex gap-2">
+                    <input id="pkgNameInput" type="text" placeholder="Piem., numpy, matplotlib, sympy..." autocomplete="off" spellcheck="false" class="flex-1 h-8 px-2.5 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/80 font-mono text-xs focus:outline-none focus:border-blue-500">
+                    <button type="submit" id="pkgInstallSubmit" class="h-8 px-3 rounded-lg bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-950 font-medium text-xs hover:opacity-90 transition cursor-pointer">
+                        Instalēt
+                    </button>
+                </form>
+
+                <div>
+                    <div class="text-[11px] text-zinc-400 mb-1.5">Populāras bibliotēkas (klikšķini, lai uzinstalētu):</div>
+                    <div class="flex flex-wrap gap-1.5" id="quickPkgChips">
+                        <button type="button" data-pkg="numpy" class="pkg-chip px-2 py-1 rounded-md border border-zinc-200 dark:border-zinc-800 hover:border-blue-500/50 text-[11px] font-mono text-zinc-600 dark:text-zinc-300 transition">numpy</button>
+                        <button type="button" data-pkg="matplotlib" class="pkg-chip px-2 py-1 rounded-md border border-zinc-200 dark:border-zinc-800 hover:border-blue-500/50 text-[11px] font-mono text-zinc-600 dark:text-zinc-300 transition">matplotlib</button>
+                        <button type="button" data-pkg="sympy" class="pkg-chip px-2 py-1 rounded-md border border-zinc-200 dark:border-zinc-800 hover:border-blue-500/50 text-[11px] font-mono text-zinc-600 dark:text-zinc-300 transition">sympy</button>
+                        <button type="button" data-pkg="scipy" class="pkg-chip px-2 py-1 rounded-md border border-zinc-200 dark:border-zinc-800 hover:border-blue-500/50 text-[11px] font-mono text-zinc-600 dark:text-zinc-300 transition">scipy</button>
+                        <button type="button" data-pkg="pandas" class="pkg-chip px-2 py-1 rounded-md border border-zinc-200 dark:border-zinc-800 hover:border-blue-500/50 text-[11px] font-mono text-zinc-600 dark:text-zinc-300 transition">pandas</button>
+                        <button type="button" data-pkg="networkx" class="pkg-chip px-2 py-1 rounded-md border border-zinc-200 dark:border-zinc-800 hover:border-blue-500/50 text-[11px] font-mono text-zinc-600 dark:text-zinc-300 transition">networkx</button>
+                    </div>
+                </div>
+
+                <!-- Progresa / statusa bloks -->
+                <div id="pkgStatusBox" class="hidden rounded-lg bg-zinc-100/80 dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 p-2.5 text-xs font-mono text-zinc-600 dark:text-zinc-300 flex items-center gap-2">
+                    <i id="pkgStatusSpinner" class="fa-solid fa-circle-notch fa-spin text-blue-500"></i>
+                    <span id="pkgStatusMsg">Sagatavo micropip...</span>
+                </div>
+
+                <!-- Uzinstalēto pakotņu saraksts -->
+                <div class="pt-1 border-t border-zinc-200/70 dark:border-zinc-800/70">
+                    <div class="text-[11px] text-zinc-400 mb-1.5">Uzinstalētās pakotnes šajā sesijā:</div>
+                    <div id="installedPkgList" class="flex flex-wrap gap-1.5 text-[11px] font-mono text-zinc-500">
+                        <span class="text-zinc-400 italic">Vēl nav uzinstalēta neviena pakotne</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Dalīšanās (Share) modālais logs -->
+    <div id="shareModal" class="hidden fixed inset-0 z-50 bg-black/40 dark:bg-black/60 backdrop-blur-[2px] flex items-start justify-center pt-[14vh] px-4">
+        <div class="w-full max-w-md rounded-xl bg-white dark:bg-[#131418] border border-zinc-200 dark:border-zinc-800 shadow-2xl overflow-hidden flex flex-col">
+            <div class="px-4 py-3 border-b border-zinc-200/80 dark:border-zinc-800/80 flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <i class="fa-solid fa-share-nodes text-xs text-blue-500"></i>
+                    <h3 class="text-xs font-semibold tracking-tight">Dalīties ar kodu</h3>
+                </div>
+                <button id="closeShareModal" class="text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 text-xs">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <div class="p-4 space-y-3">
+                <div class="flex gap-1.5 p-1 rounded-lg bg-zinc-100 dark:bg-zinc-900 border border-zinc-200/70 dark:border-zinc-800 text-xs">
+                    <button type="button" id="shareScopeActive" class="flex-1 py-1.5 rounded-md bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 font-medium shadow-2xs transition">Tikai aktīvais fails</button>
+                    <button type="button" id="shareScopeAll" class="flex-1 py-1.5 rounded-md text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 transition">Viss projekts</button>
+                </div>
+
+                <div class="space-y-1.5">
+                    <label class="text-[11px] text-zinc-400">Publiskā koplietošanas saite:</label>
+                    <div class="flex gap-1.5">
+                        <input id="shareUrlInput" type="text" readonly class="flex-1 h-8 px-2.5 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 font-mono text-[11px] text-zinc-700 dark:text-zinc-300 focus:outline-none">
+                        <button type="button" id="copyShareUrlBtn" class="h-8 px-3 rounded-lg bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-950 font-medium text-xs hover:opacity-90 transition cursor-pointer shrink-0">
+                            Kopēt
+                        </button>
+                    </div>
+                </div>
+
+                <p id="shareHintText" class="text-[11px] text-zinc-400 leading-relaxed">
+                    Saite tiek saglabāta Firebase Realtime Database (<code class="font-mono text-[10px]">shared/...</code>), un tajā ir iekļauts arī rezerves URL kods, lai tā darbotos vienmēr.
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Firebase Konta un Sinhronizācijas modālais logs -->
+    <div id="accountModal" class="hidden fixed inset-0 z-50 bg-black/40 dark:bg-black/60 backdrop-blur-[2px] flex items-start justify-center pt-[12vh] px-4">
+        <div class="w-full max-w-md rounded-xl bg-white dark:bg-[#131418] border border-zinc-200 dark:border-zinc-800 shadow-2xl overflow-hidden flex flex-col">
+            <div class="px-4 py-3 border-b border-zinc-200/80 dark:border-zinc-800/80 flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <i class="fa-solid fa-cloud text-xs text-blue-500"></i>
+                    <h3 class="text-xs font-semibold tracking-tight">py.lv Mākoņa konts (Firebase)</h3>
+                </div>
+                <button id="closeAccountModal" class="text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 text-xs">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <!-- Neielogota lietotāja skats -->
+            <div id="authLoggedOutView" class="p-4 space-y-3">
+                <p class="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
+                    Pieslēdzies, lai automātiski sinhronizētu savus Python failus starp datoru un telefonu caur Firebase Realtime Database.
+                </p>
+
+                <!-- Kļūdas / palīdzības ziņojums (piem., auth/configuration-not-found) -->
+                <div id="authErrorBox" class="hidden rounded-lg bg-rose-500/10 border border-rose-500/30 p-3 text-xs text-rose-600 dark:text-rose-300 space-y-1.5 leading-relaxed"></div>
+
+                <!-- Google pieteikšanās -->
+                <button type="button" id="googleSignInBtn" class="w-full h-9 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-xs font-medium flex items-center justify-center gap-2 transition cursor-pointer">
+                    <i class="fa-brands fa-google text-xs"></i>
+                    <span>Turpināt ar Google</span>
+                </button>
+
+                <div class="relative flex py-1 items-center">
+                    <div class="flex-grow border-t border-zinc-200 dark:border-zinc-800"></div>
+                    <span class="shrink mx-3 text-[10px] uppercase tracking-wider text-zinc-400">vai ar e-pastu</span>
+                    <div class="flex-grow border-t border-zinc-200 dark:border-zinc-800"></div>
+                </div>
+
+                <!-- E-pasta / paroles forma -->
+                <form id="emailAuthForm" class="space-y-2.5">
+                    <input id="authEmailInput" type="email" required placeholder="E-pasta adrese" class="w-full h-8.5 px-3 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/80 text-xs focus:outline-none focus:border-blue-500">
+                    <input id="authPassInput" type="password" required minlength="6" placeholder="Parole (vismaz 6 simboli)" class="w-full h-8.5 px-3 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/80 text-xs focus:outline-none focus:border-blue-500">
+                    <div class="flex gap-2 pt-1">
+                        <button type="submit" data-mode="login" id="emailLoginBtn" class="flex-1 h-8 rounded-lg bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-950 font-medium text-xs hover:opacity-90 transition cursor-pointer">
+                            Pieslēgties
+                        </button>
+                        <button type="button" id="emailRegisterBtn" class="flex-1 h-8 rounded-lg border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-xs font-medium transition cursor-pointer">
+                            Reģistrēties
+                        </button>
+                    </div>
+                </form>
+
+                <!-- Firebase RTDB tiešās konfigurācijas opcija -->
+                <details class="pt-1 text-[11px] text-zinc-400">
+                    <summary class="cursor-pointer hover:text-zinc-600 dark:hover:text-zinc-300">Pielāgot Firebase Web API atslēgu (pēc izvēles)</summary>
+                    <div class="mt-2 space-y-2 p-2.5 rounded-lg bg-zinc-50 dark:bg-zinc-900/70 border border-zinc-200/70 dark:border-zinc-800">
+                        <p class="leading-relaxed">Ja izmanto savu Firebase projektu (<code class="font-mono text-[10px]">chat-f5a23</code>), vari šeit ievadīt Web API Key no Firebase Console → Project Settings:</p>
+                        <div class="flex gap-1.5">
+                            <input id="customApiKeyInput" type="text" placeholder="AIzaSy..." class="flex-1 h-7 px-2 rounded border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-950 font-mono text-[11px]">
+                            <button type="button" id="saveCustomApiKeyBtn" class="h-7 px-2.5 rounded bg-blue-600 text-white text-[11px] font-medium">Saglabāt</button>
+                        </div>
+                    </div>
+                </details>
+            </div>
+
+            <!-- Ielogota lietotāja skats -->
+            <div id="authLoggedInView" class="hidden p-4 space-y-3">
+                <div class="flex items-center justify-between p-3 rounded-lg bg-zinc-50 dark:bg-zinc-900/80 border border-zinc-200/80 dark:border-zinc-800">
+                    <div class="flex items-center gap-2.5 min-w-0">
+                        <div id="userAvatarBadge" class="w-8 h-8 rounded-full bg-blue-600 text-white font-semibold text-xs flex items-center justify-center shrink-0">U</div>
+                        <div class="min-w-0">
+                            <div id="userDisplayName" class="text-xs font-semibold truncate">Lietotājs</div>
+                            <div id="userDisplayEmail" class="text-[11px] text-zinc-400 truncate">user@example.com</div>
+                        </div>
+                    </div>
+                    <span class="px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-[10px] font-mono shrink-0">Tiešsaistē</span>
+                </div>
+
+                <div class="grid grid-cols-2 gap-2 text-xs">
+                    <div class="p-2.5 rounded-lg border border-zinc-200/80 dark:border-zinc-800">
+                        <div class="text-[11px] text-zinc-400">Sinhronizētie faili</div>
+                        <div id="cloudFileCount" class="font-mono font-semibold text-sm mt-0.5">2 faili</div>
+                    </div>
+                    <div class="p-2.5 rounded-lg border border-zinc-200/80 dark:border-zinc-800">
+                        <div class="text-[11px] text-zinc-400">Pēdējā sinhronizācija</div>
+                        <div id="cloudLastSync" class="font-mono font-semibold text-sm mt-0.5">Tikko</div>
+                    </div>
+                </div>
+
+                <div id="cloudErrorBanner" class="hidden rounded-lg bg-amber-500/10 border border-amber-500/30 p-2.5 text-[11px] text-amber-700 dark:text-amber-300 leading-relaxed"></div>
+
+                <div class="flex flex-col gap-1.5 pt-1">
+                    <button type="button" id="forceSyncBtn" class="w-full h-8 rounded-lg bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-950 font-medium text-xs flex items-center justify-center gap-1.5 hover:opacity-90 transition cursor-pointer">
+                        <i class="fa-solid fa-arrows-rotate text-[11px]"></i>
+                        <span>Sinhronizēt ar mākoni tagad</span>
+                    </button>
+                    <div class="flex gap-1.5">
+                        <button type="button" id="exportBackupBtn" class="flex-1 h-8 rounded-lg border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-xs font-medium flex items-center justify-center gap-1.5 transition cursor-pointer">
+                            <i class="fa-solid fa-file-export text-[10px]"></i>
+                            <span>Eksportēt JSON</span>
+                        </button>
+                        <button type="button" id="signOutBtn" class="flex-1 h-8 rounded-lg border border-rose-500/30 text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 text-xs font-medium flex items-center justify-center gap-1.5 transition cursor-pointer">
+                            <i class="fa-solid fa-right-from-bracket text-[10px]"></i>
+                            <span>Izrakstīties</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- Minimālistisks paziņojums (Toast) -->
     <div id="toast" class="fixed bottom-8 right-4 z-50 px-3 py-1.5 rounded-md bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-medium opacity-0 pointer-events-none transition-opacity duration-200 shadow-lg"></div>
 
-    <script>
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import {
+            getAuth,
+            onAuthStateChanged,
+            signInWithPopup,
+            GoogleAuthProvider,
+            signInWithEmailAndPassword,
+            createUserWithEmailAndPassword,
+            signOut
+        } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import {
+            getDatabase,
+            ref,
+            set,
+            get,
+            onValue,
+            push
+        } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-database.js";
+
         /**
-         * py.lv — Pro-grade minimālistiska Python 3.11 IDE pārlūkprogrammā
+         * py.lv — Pro-grade minimālistiska Python 3.11 IDE ar Firebase Realtime Database
          */
 
-        const STORAGE_KEY = 'py_lv_workspace_v3';
+        const STORAGE_KEY = 'py_lv_workspace_v4';
+        const CUSTOM_API_KEY_STORAGE = 'py_lv_firebase_api_key';
+        const RTDB_URL = "https://chat-f5a23-default-rtdb.europe-west1.firebasedatabase.app";
 
-        // --- 1. GATAVIE PIEMĒRI ---
+        // --- 1. GATAVIE PIEMĒRI (ieskaitot Matplotlib grafiku) ---
         const CODE_EXAMPLES = {
             welcome: {
                 title: 'Sveika pasaule',
@@ -307,6 +610,29 @@
                 code: `# Sveicināti py.lv vidē!
 vards = input("Kā Tevi sauc? ")
 print(f"Sveiks, {vards or 'programmētāj'}! Laipni lūdzam Python 3.11.")`
+            },
+            matplotlib_demo: {
+                title: 'Matplotlib grafiks',
+                desc: 'Sinusoīdas vizualizācija tieši konsolē',
+                code: `# Matplotlib grafiku attēlošana terminālī
+# (Ja bibliotēka nav instalēta, atver Pakotnes -> matplotlib)
+import math
+import matplotlib.pyplot as plt
+
+x = [i * 0.1 for i in range(0, 65)]
+y1 = [math.sin(v) for v in x]
+y2 = [math.cos(v) for v in x]
+
+plt.figure(figsize=(6, 3.2), dpi=130)
+plt.plot(x, y1, label="sin(x)", color="#3b82f6", linewidth=2)
+plt.plot(x, y2, label="cos(x)", color="#10b981", linestyle="--", linewidth=2)
+plt.title("Trigonometriskās funkcijas (py.lv)")
+plt.xlabel("x (radiāni)")
+plt.ylabel("y")
+plt.grid(True, alpha=0.25)
+plt.legend()
+plt.tight_layout()
+plt.show()`
             },
             calculator: {
                 title: 'Kalkulators',
@@ -407,6 +733,22 @@ for vards, skaits in biezakie:
         ];
 
         let state = loadWorkspace();
+        let isViewingShared = false;
+        let sharedPreviewFiles = [];
+        let sharedPreviewActiveId = null;
+
+        function getActiveFileList() {
+            return isViewingShared ? sharedPreviewFiles : state.files;
+        }
+
+        function getActiveId() {
+            return isViewingShared ? sharedPreviewActiveId : state.activeFileId;
+        }
+
+        function setActiveId(id) {
+            if (isViewingShared) sharedPreviewActiveId = id;
+            else state.activeFileId = id;
+        }
 
         function loadWorkspace() {
             try {
@@ -418,17 +760,218 @@ for vards, skaits in biezakie:
             return {
                 files: JSON.parse(JSON.stringify(defaultFiles)),
                 activeFileId: 'f-1',
-                darkMode: true
+                darkMode: true,
+                updatedAt: Date.now()
             };
         }
 
-        function saveWorkspace() {
+        let cloudSyncDebounce = null;
+        function saveWorkspace(skipCloud = false) {
+            if (isViewingShared) return;
+            state.updatedAt = Date.now();
             try {
                 localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
             } catch (e) {}
+
+            if (!skipCloud && currentUser && rtdb) {
+                setSyncIndicator('syncing', 'Sinhronizē...');
+                clearTimeout(cloudSyncDebounce);
+                cloudSyncDebounce = setTimeout(() => {
+                    pushFilesToCloud();
+                }, 800);
+            }
         }
 
-        // --- 3. DOM ELEMENTI ---
+        // --- 3. FIREBASE INICIALIZĀCIJA UN SINHRONIZĀCIJA ---
+        let firebaseApp = null;
+        let auth = null;
+        let rtdb = null;
+        let currentUser = null;
+        let unsubscribeRtdb = null;
+        let isApplyingRemoteUpdate = false;
+
+        function buildFirebaseConfig() {
+            let base = {};
+            if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+                try {
+                    base = JSON.parse(__firebase_config);
+                } catch (e) {}
+            }
+            const customKey = localStorage.getItem(CUSTOM_API_KEY_STORAGE);
+            return {
+                apiKey: customKey || base.apiKey || "AIzaSyDummyKeyForChatF5A23Project",
+                authDomain: base.authDomain || "chat-f5a23.firebaseapp.com",
+                databaseURL: RTDB_URL,
+                projectId: base.projectId || "chat-f5a23",
+                storageBucket: base.storageBucket || "chat-f5a23.appspot.com",
+                appId: base.appId || "1:000000000000:web:pylv"
+            };
+        }
+
+        function initFirebase() {
+            try {
+                const cfg = buildFirebaseConfig();
+                firebaseApp = initializeApp(cfg);
+                rtdb = getDatabase(firebaseApp, RTDB_URL);
+                auth = getAuth(firebaseApp);
+
+                onAuthStateChanged(auth, async (user) => {
+                    currentUser = user;
+                    updateAccountUI();
+                    if (user) {
+                        await attachUserCloudListener(user);
+                    } else {
+                        if (unsubscribeRtdb) {
+                            unsubscribeRtdb();
+                            unsubscribeRtdb = null;
+                        }
+                        setSyncIndicator('local', 'Lokāli');
+                    }
+                });
+            } catch (err) {
+                console.warn('Firebase init brīdinājums:', err);
+                setSyncIndicator('local', 'Lokāli');
+            }
+        }
+
+        function formatFirebaseErrorLV(err) {
+            const code = err?.code || '';
+            const msg = err?.message || String(err);
+            if (code === 'auth/configuration-not-found' || msg.includes('CONFIGURATION_NOT_FOUND')) {
+                return `<strong>Firebase Authentication nav aktivizēts:</strong><br>1. Atver <a href="https://console.firebase.google.com/" target="_blank" class="underline font-medium">Firebase Console</a> → projektu <b>chat-f5a23</b>.<br>2. Sadaļā <b>Build → Authentication</b> spied <b>Get started</b> un ieslēdz <b>Email/Password</b> un <b>Google</b>.<br>3. Ja nepieciešams, zemāk ievadi savu Web API Key.`;
+            }
+            if (code === 'auth/unauthorized-domain') {
+                return `<strong>Neatļauts domēns (auth/unauthorized-domain):</strong><br>Pievieno pašreizējo adresi (<code class="font-mono">${window.location.hostname || 'localhost'}</code>) Firebase Console → <b>Authentication → Settings → Authorized domains</b>.`;
+            }
+            if (code === 'auth/api-key-not-valid' || msg.includes('API_KEY_INVALID')) {
+                return `<strong>Nederīga Firebase Web API atslēga:</strong><br>Atver Firebase Console → <b>Project Settings</b>, nokopē <b>Web API Key</b> un ielīmē to zemāk sadaļā <i>"Pielāgot Firebase Web API atslēgu"</i>.`;
+            }
+            if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found') {
+                return 'Nepareizs e-pasts vai parole. Pārbaudi datus vai izveido jaunu kontu ar pogu "Reģistrēties".';
+            }
+            if (code === 'auth/email-already-in-use') {
+                return 'Šis e-pasts jau ir reģistrēts. Spied "Pieslēgties".';
+            }
+            if (code === 'auth/weak-password') {
+                return 'Parolei jābūt vismaz 6 simbolus garai.';
+            }
+            if (code === 'auth/popup-closed-by-user') {
+                return 'Google pieslēgšanās logs tika aizvērts pirms pabeigšanas.';
+            }
+            return `Pieslēgšanās kļūda (${code || 'auth'}): ${msg}`;
+        }
+
+        function setSyncIndicator(mode, label) {
+            const syncIcon = document.getElementById('syncIcon');
+            const syncText = document.getElementById('syncStatusText');
+            syncText.textContent = label;
+            if (mode === 'synced') {
+                syncIcon.className = 'fa-solid fa-cloud-check fa-cloud text-[10px] text-emerald-500';
+            } else if (mode === 'syncing') {
+                syncIcon.className = 'fa-solid fa-arrows-rotate fa-spin text-[10px] text-blue-500';
+            } else if (mode === 'error') {
+                syncIcon.className = 'fa-solid fa-triangle-exclamation text-[10px] text-amber-500';
+            } else {
+                syncIcon.className = 'fa-solid fa-hard-drive text-[10px] text-zinc-400';
+            }
+        }
+
+        async function pushFilesToCloud() {
+            if (!currentUser || !rtdb || isViewingShared) return;
+            try {
+                setSyncIndicator('syncing', 'Sinhronizē...');
+                const userFilesRef = ref(rtdb, `users/${currentUser.uid}/files`);
+                await set(userFilesRef, {
+                    files: state.files,
+                    activeFileId: state.activeFileId,
+                    updatedAt: Date.now()
+                });
+                setSyncIndicator('synced', 'Saglabāts mākonī');
+                document.getElementById('cloudLastSync').textContent = new Date().toLocaleTimeString('lv-LV', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+                document.getElementById('cloudFileCount').textContent = `${state.files.length} faili`;
+                document.getElementById('cloudErrorBanner').classList.add('hidden');
+            } catch (err) {
+                setSyncIndicator('error', 'RTDB kļūda');
+                const banner = document.getElementById('cloudErrorBanner');
+                banner.innerHTML = `<strong>Datubāzes piekļuves brīdinājums:</strong> Pārliecinies, ka Firebase Realtime Database (<code class="font-mono">chat-f5a23</code>) noteikumos ir atļauta lasīšana/rakstīšana <code class="font-mono">users/$uid</code>. (${err.message})`;
+                banner.classList.remove('hidden');
+            }
+        }
+
+        async function attachUserCloudListener(user) {
+            if (!rtdb) return;
+            if (unsubscribeRtdb) unsubscribeRtdb();
+
+            const userFilesRef = ref(rtdb, `users/${user.uid}/files`);
+            setSyncIndicator('syncing', 'Savieno...');
+
+            try {
+                const snap = await get(userFilesRef);
+                if (!snap.exists()) {
+                    // Ja mākonis tukšs, augšupielādē esošos lokālos failus
+                    await pushFilesToCloud();
+                }
+            } catch (e) {}
+
+            unsubscribeRtdb = onValue(userFilesRef, (snapshot) => {
+                const data = snapshot.val();
+                if (!data || !Array.isArray(data.files) || data.files.length === 0) return;
+
+                // Piemēro attālinātos datus, ja tie ir jaunāki par lokālajiem
+                if ((data.updatedAt || 0) > (state.updatedAt || 0) + 200) {
+                    isApplyingRemoteUpdate = true;
+                    state.files = data.files;
+                    state.activeFileId = data.files.some(f => f.id === data.activeFileId) ? data.activeFileId : data.files[0].id;
+                    state.updatedAt = data.updatedAt;
+                    saveWorkspace(true);
+
+                    if (!isViewingShared) {
+                        const activeF = state.files.find(f => f.id === state.activeFileId) || state.files[0];
+                        if (editor.getValue() !== activeF.content) {
+                            const cursor = editor.getCursor();
+                            editor.setValue(activeF.content);
+                            editor.setCursor(cursor);
+                        }
+                        renderTabs();
+                    }
+                    isApplyingRemoteUpdate = false;
+                }
+
+                setSyncIndicator('synced', 'Saglabāts mākonī');
+                document.getElementById('cloudFileCount').textContent = `${state.files.length} faili`;
+                document.getElementById('cloudLastSync').textContent = new Date().toLocaleTimeString('lv-LV', { hour: '2-digit', minute: '2-digit' });
+            }, (err) => {
+                setSyncIndicator('error', 'Bezsaistē');
+                console.warn('RTDB listener error:', err);
+            });
+        }
+
+        function updateAccountUI() {
+            const dot = document.getElementById('accountDot');
+            const label = document.getElementById('accountBtnLabel');
+            const loggedOutView = document.getElementById('authLoggedOutView');
+            const loggedInView = document.getElementById('authLoggedInView');
+
+            if (currentUser) {
+                dot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-500';
+                const name = currentUser.displayName || currentUser.email?.split('@')[0] || 'Konts';
+                label.textContent = name;
+                loggedOutView.classList.add('hidden');
+                loggedInView.classList.remove('hidden');
+
+                document.getElementById('userDisplayName').textContent = currentUser.displayName || 'py.lv Lietotājs';
+                document.getElementById('userDisplayEmail').textContent = currentUser.email || currentUser.uid;
+                document.getElementById('userAvatarBadge').textContent = (name[0] || 'U').toUpperCase();
+                document.getElementById('cloudFileCount').textContent = `${state.files.length} faili`;
+            } else {
+                dot.className = 'w-1.5 h-1.5 rounded-full bg-zinc-400';
+                label.textContent = 'Ielogoties';
+                loggedOutView.classList.remove('hidden');
+                loggedInView.classList.add('hidden');
+            }
+        }
+
+        // --- 4. DOM ELEMENTI ---
         const tabsContainer = document.getElementById('tabsContainer');
         const terminalOutput = document.getElementById('terminalOutput');
         const runBtn = document.getElementById('runBtn');
@@ -446,8 +989,9 @@ for vards, skaits in biezakie:
         let isRunning = false;
         let activeInputCancel = null;
         let stdinHistory = [];
+        let installedPackages = new Set();
 
-        // --- 4. TĒMAS UN ZEN REŽĪMA PĀRVALDĪBA ---
+        // --- 5. TĒMAS UN ZEN REŽĪMA PĀRVALDĪBA ---
         function applyTheme() {
             document.documentElement.classList.toggle('dark', state.darkMode);
             document.getElementById('themeIcon').className = state.darkMode ? 'fa-solid fa-sun text-xs' : 'fa-solid fa-moon text-xs';
@@ -457,7 +1001,7 @@ for vards, skaits in biezakie:
         function toggleTheme() {
             state.darkMode = !state.darkMode;
             applyTheme();
-            saveWorkspace();
+            saveWorkspace(true);
         }
         document.getElementById('themeToggle').addEventListener('click', toggleTheme);
 
@@ -478,7 +1022,7 @@ for vards, skaits in biezakie:
         document.getElementById('zenBtn').addEventListener('click', () => toggleZenMode());
         document.getElementById('exitZenBtn').addEventListener('click', () => toggleZenMode(false));
 
-        // --- 5. CODEMIRROR REDAKTORS ---
+        // --- 6. CODEMIRROR REDAKTORS ---
         const editor = CodeMirror.fromTextArea(document.getElementById('codeEditor'), {
             mode: { name: 'python', version: 3, singleLineStringErrors: false },
             lineNumbers: true,
@@ -494,6 +1038,7 @@ for vards, skaits in biezakie:
                 "Tab": (cm) => cm.somethingSelected() ? cm.indentSelection("add") : cm.replaceSelection("    ", "end"),
                 "Ctrl-Enter": () => { if (!isRunning && pyodideInstance) runPythonCode(); },
                 "Cmd-Enter": () => { if (!isRunning && pyodideInstance) runPythonCode(); },
+                "Shift-Alt-F": () => formatCurrentCode(),
                 "Ctrl-Q": (cm) => cm.foldCode(cm.getCursor())
             }
         });
@@ -503,10 +1048,14 @@ for vards, skaits in biezakie:
         editor.setValue(initialFile.content);
 
         editor.on('change', () => {
-            const current = state.files.find(f => f.id === state.activeFileId);
+            if (isApplyingRemoteUpdate) return;
+            const list = getActiveFileList();
+            const current = list.find(f => f.id === getActiveId());
             if (current) {
                 current.content = editor.getValue();
-                saveWorkspace();
+                if (!isViewingShared) {
+                    saveWorkspace();
+                }
             }
         });
 
@@ -517,21 +1066,48 @@ for vards, skaits in biezakie:
 
         function formatCurrentCode() {
             const raw = editor.getValue();
-            const cleaned = raw
-                .split('\n')
-                .map(line => line.replace(/\t/g, '    ').replace(/\s+$/, ''))
-                .join('\n')
-                .replace(/\n{3,}/g, '\n\n')
-                .replace(/\n*$/, '\n');
+            const lines = raw.split('\n');
+            let indentLevel = 0;
+            const dedentKeywords = /^(elif\b|else\s*:|except\b|finally\s*:)/;
+
+            const formatted = lines.map(line => {
+                const trimmed = line.replace(/\t/g, '    ').trim();
+                if (!trimmed) return '';
+
+                if (dedentKeywords.test(trimmed)) {
+                    indentLevel = Math.max(0, indentLevel - 1);
+                }
+
+                // Tīra liekās atstarpes ap komatiem un piešķiršanas operatoru, neaiztiekot virknes
+                let cleanLine = trimmed;
+                if (!trimmed.startsWith('#') && !trimmed.includes('"') && !trimmed.includes("'")) {
+                    cleanLine = cleanLine
+                        .replace(/\s*,\s*/g, ', ')
+                        .replace(/\s+:/g, ':');
+                }
+
+                const resultLine = '    '.repeat(indentLevel) + cleanLine;
+
+                // Palielina atkāpi pēc bloka sākuma (:) ja tas nav komentārs
+                const codeWithoutComment = cleanLine.split('#')[0].trim();
+                if (codeWithoutComment.endsWith(':')) {
+                    indentLevel++;
+                } else if (/^(return|break|continue|pass|raise)\b/.test(codeWithoutComment)) {
+                    indentLevel = Math.max(0, indentLevel - 1);
+                }
+                return resultLine;
+            }).join('\n').replace(/\n{3,}/g, '\n\n').replace(/\n*$/, '\n');
+
             const cursor = editor.getCursor();
-            editor.setValue(cleaned);
+            editor.setValue(formatted);
             editor.setCursor(cursor);
-            showToast('Kods sakārtots (atstarpes un atkāpes)');
+            showToast('Kods noformatēts (PEP 8 atkāpes un atstarpes)');
         }
 
         function jumpToLine(fileName, lineNum) {
-            const targetFile = state.files.find(f => f.name === fileName);
-            if (targetFile && targetFile.id !== state.activeFileId) {
+            const list = getActiveFileList();
+            const targetFile = list.find(f => f.name === fileName);
+            if (targetFile && targetFile.id !== getActiveId()) {
                 switchToFile(targetFile.id);
             }
             const zeroLine = Math.max(0, lineNum - 1);
@@ -545,28 +1121,33 @@ for vards, skaits in biezakie:
             }, 1450);
         }
 
-        // --- 6. PAZIŅOJUMI (TOAST) ---
+        // --- 7. PAZIŅOJUMI (TOAST) ---
         let toastTimer = null;
         function showToast(msg) {
             const toast = document.getElementById('toast');
             toast.textContent = msg;
             toast.classList.remove('opacity-0');
             clearTimeout(toastTimer);
-            toastTimer = setTimeout(() => toast.classList.add('opacity-0'), 2000);
+            toastTimer = setTimeout(() => toast.classList.add('opacity-0'), 2300);
         }
 
-        // --- 7. FAILU CIĻŅU (TABS) PĀRVALDĪBA ---
+        // --- 8. FAILU CIĻŅU (TABS) PĀRVALDĪBA ---
         function switchToFile(fileId) {
-            const target = state.files.find(f => f.id === fileId);
+            const list = getActiveFileList();
+            const target = list.find(f => f.id === fileId);
             if (!target) return;
-            state.activeFileId = target.id;
+            setActiveId(target.id);
             editor.setValue(target.content);
-            saveWorkspace();
+            if (!isViewingShared) saveWorkspace();
             renderTabs();
             editor.focus();
         }
 
         function createNewFile(customName = null, customContent = null) {
+            if (isViewingShared) {
+                showToast('Vispirms spied "Saglabāt savos failos (Fork)"');
+                return;
+            }
             let name = customName;
             if (!name) {
                 let idx = state.files.length + 1;
@@ -587,8 +1168,11 @@ for vards, skaits in biezakie:
 
         function renderTabs() {
             tabsContainer.innerHTML = '';
-            state.files.forEach(file => {
-                const isActive = file.id === state.activeFileId;
+            const list = getActiveFileList();
+            const activeId = getActiveId();
+
+            list.forEach(file => {
+                const isActive = file.id === activeId;
                 const tab = document.createElement('div');
                 tab.className = `group h-7 px-2.5 rounded-md flex items-center gap-1.5 text-xs font-mono cursor-pointer transition shrink-0 ${
                     isActive
@@ -602,24 +1186,26 @@ for vards, skaits in biezakie:
 
                 tab.addEventListener('click', (e) => {
                     if (e.target.closest('.close-tab')) return;
-                    if (state.activeFileId !== file.id) switchToFile(file.id);
+                    if (getActiveId() !== file.id) switchToFile(file.id);
                 });
 
-                tab.addEventListener('dblclick', (e) => {
-                    if (e.target.closest('.close-tab')) return;
-                    startInlineRename(tab, nameSpan, file);
-                });
-
-                if (state.files.length > 1) {
-                    const closeBtn = document.createElement('button');
-                    closeBtn.className = 'close-tab ml-0.5 text-zinc-400 hover:text-rose-500 opacity-0 group-hover:opacity-100 transition';
-                    closeBtn.innerHTML = '<i class="fa-solid fa-xmark text-[10px]"></i>';
-                    closeBtn.title = 'Aizvērt failu';
-                    closeBtn.addEventListener('click', (e) => {
-                        e.stopPropagation();
-                        deleteFile(file.id);
+                if (!isViewingShared) {
+                    tab.addEventListener('dblclick', (e) => {
+                        if (e.target.closest('.close-tab')) return;
+                        startInlineRename(tab, nameSpan, file);
                     });
-                    tab.appendChild(closeBtn);
+
+                    if (list.length > 1) {
+                        const closeBtn = document.createElement('button');
+                        closeBtn.className = 'close-tab ml-0.5 text-zinc-400 hover:text-rose-500 opacity-0 group-hover:opacity-100 transition';
+                        closeBtn.innerHTML = '<i class="fa-solid fa-xmark text-[10px]"></i>';
+                        closeBtn.title = 'Aizvērt failu';
+                        closeBtn.addEventListener('click', (e) => {
+                            e.stopPropagation();
+                            deleteFile(file.id);
+                        });
+                        tab.appendChild(closeBtn);
+                    }
                 }
 
                 tabsContainer.appendChild(tab);
@@ -660,7 +1246,7 @@ for vards, skaits in biezakie:
         document.getElementById('addFileBtn').addEventListener('click', () => createNewFile());
 
         function deleteFile(id) {
-            if (state.files.length <= 1) return;
+            if (state.files.length <= 1 || isViewingShared) return;
             const idx = state.files.findIndex(f => f.id === id);
             state.files.splice(idx, 1);
             if (state.activeFileId === id) {
@@ -672,7 +1258,7 @@ for vards, skaits in biezakie:
             renderTabs();
         }
 
-        // --- 8. AUGŠUPIELĀDE UN LEJUPIELĀDE ---
+        // --- 9. AUGŠUPIELĀDE, LEJUPIELĀDE UN ZIP ARHĪVS ---
         const uploadInput = document.getElementById('uploadInput');
         document.getElementById('uploadBtn').addEventListener('click', () => uploadInput.click());
 
@@ -684,7 +1270,7 @@ for vards, skaits in biezakie:
                     let cleanName = file.name.replace(/[^a-zA-Z0-9_.-]/g, '_');
                     if (!cleanName.endsWith('.py')) cleanName += '.py';
                     const existing = state.files.find(f => f.name === cleanName);
-                    if (existing) {
+                    if (existing && !isViewingShared) {
                         existing.content = ev.target.result;
                         switchToFile(existing.id);
                     } else {
@@ -698,7 +1284,8 @@ for vards, skaits in biezakie:
         });
 
         function downloadActiveFile() {
-            const current = state.files.find(f => f.id === state.activeFileId);
+            const list = getActiveFileList();
+            const current = list.find(f => f.id === getActiveId());
             if (!current) return;
             const blob = new Blob([current.content], { type: 'text/x-python;charset=utf-8' });
             const url = URL.createObjectURL(blob);
@@ -709,23 +1296,275 @@ for vards, skaits in biezakie:
             URL.revokeObjectURL(url);
         }
 
-        function downloadAllBundle() {
-            const bundle = state.files
-                .map(f => `# === FAILS: ${f.name} ===\n${f.content}`)
-                .join('\n\n');
-            const blob = new Blob([bundle], { type: 'text/x-python;charset=utf-8' });
+        async function downloadProjectZip() {
+            const list = getActiveFileList();
+            if (typeof JSZip === 'undefined') {
+                showToast('JSZip nav ielādēts');
+                return;
+            }
+            const zip = new JSZip();
+            list.forEach(f => zip.file(f.name, f.content));
+            const blob = await zip.generateAsync({ type: 'blob' });
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = url;
-            a.download = 'py_lv_projekts.py';
+            a.download = 'py_lv_projekts.zip';
             a.click();
             URL.revokeObjectURL(url);
-            showToast('Visi faili saglabāti kā projekts');
+            showToast('Projekts lejupielādēts kā .zip arhīvs');
         }
 
         document.getElementById('downloadBtn').addEventListener('click', downloadActiveFile);
 
-        // --- 9. VELKAMAIS SADALĪTĀJS (SPLIT-PANE RESIZER) ---
+        // --- 10. KODA DALĪŠANĀS (SHARE LINK) UN FORK ---
+        const shareModal = document.getElementById('shareModal');
+        const shareUrlInput = document.getElementById('shareUrlInput');
+        let shareScope = 'active'; // 'active' vai 'all'
+
+        function encodePayloadToHash(payload) {
+            const jsonStr = JSON.stringify(payload);
+            const bytes = new TextEncoder().encode(jsonStr);
+            let bin = '';
+            bytes.forEach(b => bin += String.fromCharCode(b));
+            return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+        }
+
+        function decodePayloadFromHash(encoded) {
+            try {
+                let b64 = encoded.replace(/-/g, '+').replace(/_/g, '/');
+                while (b64.length % 4) b64 += '=';
+                const bin = atob(b64);
+                const bytes = new Uint8Array(bin.length);
+                for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+                return JSON.parse(new TextDecoder().decode(bytes));
+            } catch (e) {
+                return null;
+            }
+        }
+
+        async function generateShareLink() {
+            const list = getActiveFileList();
+            const activeFile = list.find(f => f.id === getActiveId()) || list[0];
+            const filesToShare = shareScope === 'all'
+                ? list.map(f => ({ name: f.name, content: f.content }))
+                : [{ name: activeFile.name, content: activeFile.content }];
+
+            const payload = {
+                files: filesToShare,
+                createdAt: Date.now(),
+                author: currentUser?.displayName || currentUser?.email?.split('@')[0] || 'Anonīms'
+            };
+
+            const baseUrl = window.location.href.split('?')[0].split('#')[0];
+            const encodedHash = encodePayloadToHash(payload);
+
+            // Mēģina saglabāt Firebase Realtime Database shared/{shareId}
+            if (rtdb) {
+                try {
+                    const sharedListRef = ref(rtdb, 'shared');
+                    const newShareRef = push(sharedListRef);
+                    await set(newShareRef, payload);
+                    const shareId = newShareRef.key;
+                    // Iekļauj gan ?share=ID, gan rezerves #code=...
+                    const fullUrl = `${baseUrl}?share=${encodeURIComponent(shareId)}#code=${encodedHash}`;
+                    shareUrlInput.value = fullUrl;
+                    return;
+                } catch (e) {
+                    console.warn('RTDB share fallback uz URL hash:', e);
+                }
+            }
+
+            shareUrlInput.value = `${baseUrl}#code=${encodedHash}`;
+        }
+
+        async function openShareModal() {
+            shareModal.classList.remove('hidden');
+            shareUrlInput.value = 'Ģenerē saiti...';
+            await generateShareLink();
+        }
+
+        document.getElementById('shareBtn').addEventListener('click', openShareModal);
+        document.getElementById('closeShareModal').addEventListener('click', () => shareModal.classList.add('hidden'));
+        shareModal.addEventListener('click', (e) => { if (e.target === shareModal) shareModal.classList.add('hidden'); });
+
+        document.getElementById('shareScopeActive').addEventListener('click', async () => {
+            shareScope = 'active';
+            document.getElementById('shareScopeActive').className = 'flex-1 py-1.5 rounded-md bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 font-medium shadow-2xs transition';
+            document.getElementById('shareScopeAll').className = 'flex-1 py-1.5 rounded-md text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 transition';
+            await generateShareLink();
+        });
+
+        document.getElementById('shareScopeAll').addEventListener('click', async () => {
+            shareScope = 'all';
+            document.getElementById('shareScopeAll').className = 'flex-1 py-1.5 rounded-md bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 font-medium shadow-2xs transition';
+            document.getElementById('shareScopeActive').className = 'flex-1 py-1.5 rounded-md text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 transition';
+            await generateShareLink();
+        });
+
+        document.getElementById('copyShareUrlBtn').addEventListener('click', () => {
+            shareUrlInput.select();
+            document.execCommand('copy');
+            showToast('Koplietošanas saite nokopēta starpliktuvē!');
+        });
+
+        function activateSharedPreview(sharedData) {
+            if (!sharedData || !Array.isArray(sharedData.files) || sharedData.files.length === 0) return;
+            isViewingShared = true;
+            sharedPreviewFiles = sharedData.files.map((f, i) => ({
+                id: 'shared-' + i,
+                name: f.name || `main_${i}.py`,
+                content: f.content || ''
+            }));
+            sharedPreviewActiveId = sharedPreviewFiles[0].id;
+
+            const banner = document.getElementById('sharedBanner');
+            const bannerText = document.getElementById('sharedBannerText');
+            bannerText.textContent = `Atvērts koplietots kods (${sharedPreviewFiles.length} ${sharedPreviewFiles.length === 1 ? 'fails' : 'faili'}) · Autors: ${sharedData.author || 'Anonīms'}`;
+            banner.classList.remove('hidden');
+
+            editor.setValue(sharedPreviewFiles[0].content);
+            renderTabs();
+        }
+
+        function exitSharedPreview() {
+            isViewingShared = false;
+            sharedPreviewFiles = [];
+            document.getElementById('sharedBanner').classList.add('hidden');
+            const activeF = state.files.find(f => f.id === state.activeFileId) || state.files[0];
+            editor.setValue(activeF.content);
+            renderTabs();
+            // Notīra URL parametrus
+            try {
+                window.history.replaceState({}, document.title, window.location.pathname);
+            } catch (e) {}
+        }
+
+        document.getElementById('forkSharedBtn').addEventListener('click', () => {
+            if (!isViewingShared) return;
+            sharedPreviewFiles.forEach(sf => {
+                let targetName = sf.name;
+                if (state.files.some(f => f.name === targetName)) {
+                    targetName = targetName.replace(/\.py$/, '_fork.py');
+                }
+                state.files.push({
+                    id: 'f-' + Date.now() + Math.random().toString(16).slice(2, 6),
+                    name: targetName,
+                    content: sf.content
+                });
+            });
+            state.activeFileId = state.files[state.files.length - sharedPreviewFiles.length].id;
+            exitSharedPreview();
+            saveWorkspace();
+            showToast('Koplietotie faili saglabāti tavā darba vidē!');
+        });
+
+        document.getElementById('dismissSharedBtn').addEventListener('click', exitSharedPreview);
+
+        async function checkIncomingShareUrl() {
+            const params = new URLSearchParams(window.location.search);
+            const shareId = params.get('share');
+            const hash = window.location.hash || '';
+
+            if (shareId && rtdb) {
+                try {
+                    const snap = await get(ref(rtdb, `shared/${shareId}`));
+                    if (snap.exists()) {
+                        activateSharedPreview(snap.val());
+                        return;
+                    }
+                } catch (e) {}
+            }
+
+            if (hash.startsWith('#code=')) {
+                const decoded = decodePayloadFromHash(hash.slice(6));
+                if (decoded) {
+                    activateSharedPreview(decoded);
+                }
+            }
+        }
+
+        // --- 11. PAKOTŅU INSTALĒTĀJS (MICROPIP) ---
+        const pkgModal = document.getElementById('pkgModal');
+        const pkgNameInput = document.getElementById('pkgNameInput');
+        const pkgStatusBox = document.getElementById('pkgStatusBox');
+        const pkgStatusMsg = document.getElementById('pkgStatusMsg');
+        const pkgStatusSpinner = document.getElementById('pkgStatusSpinner');
+
+        function openPkgModal() {
+            pkgModal.classList.remove('hidden');
+            setTimeout(() => pkgNameInput.focus(), 10);
+        }
+
+        document.getElementById('pkgBtn').addEventListener('click', openPkgModal);
+        document.getElementById('statusPkgBtn').addEventListener('click', openPkgModal);
+        document.getElementById('closePkgModal').addEventListener('click', () => pkgModal.classList.add('hidden'));
+        pkgModal.addEventListener('click', (e) => { if (e.target === pkgModal) pkgModal.classList.add('hidden'); });
+
+        function renderInstalledPackages() {
+            const listEl = document.getElementById('installedPkgList');
+            const countEl = document.getElementById('installedPkgCount');
+            countEl.textContent = `${installedPackages.size} ${installedPackages.size === 1 ? 'pakotne' : 'pakotnes'}`;
+
+            if (installedPackages.size === 0) {
+                listEl.innerHTML = '<span class="text-zinc-400 italic">Vēl nav uzinstalēta neviena pakotne</span>';
+                return;
+            }
+            listEl.innerHTML = '';
+            installedPackages.forEach(pkg => {
+                const badge = document.createElement('span');
+                badge.className = 'px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20';
+                badge.textContent = `✓ ${pkg}`;
+                listEl.appendChild(badge);
+            });
+        }
+
+        async function installPythonPackage(pkgRaw) {
+            const pkg = pkgRaw.trim();
+            if (!pkg) return;
+            if (!pyodideInstance) {
+                showToast('Pagaidi, kamēr ielādējas Python dzinējs');
+                return;
+            }
+
+            pkgStatusBox.classList.remove('hidden');
+            pkgStatusSpinner.className = 'fa-solid fa-circle-notch fa-spin text-blue-500';
+            pkgStatusMsg.textContent = `Lejupielādē un instalē '${pkg}'...`;
+            document.getElementById('pkgInstallSubmit').disabled = true;
+
+            try {
+                await pyodideInstance.loadPackage('micropip');
+                await pyodideInstance.runPythonAsync(`
+import micropip
+await micropip.install(${JSON.stringify(pkg)})
+`);
+                installedPackages.add(pkg);
+                renderInstalledPackages();
+                pkgStatusSpinner.className = 'fa-solid fa-circle-check text-emerald-500';
+                pkgStatusMsg.textContent = `Pakotne '${pkg}' veiksmīgi uzinstalēta!`;
+                pkgNameInput.value = '';
+                showToast(`Uzinstalēta pakotne: ${pkg}`);
+            } catch (err) {
+                pkgStatusSpinner.className = 'fa-solid fa-circle-exclamation text-rose-500';
+                pkgStatusMsg.textContent = `Kļūda instalējot '${pkg}': ${err.message.split('\n').pop()}`;
+            } finally {
+                document.getElementById('pkgInstallSubmit').disabled = false;
+            }
+        }
+
+        document.getElementById('pkgInstallForm').addEventListener('submit', (e) => {
+            e.preventDefault();
+            installPythonPackage(pkgNameInput.value);
+        });
+
+        document.querySelectorAll('.pkg-chip').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const pkg = btn.getAttribute('data-pkg');
+                pkgNameInput.value = pkg;
+                installPythonPackage(pkg);
+            });
+        });
+
+        // --- 12. VELKAMAIS SADALĪTĀJS (SPLIT-PANE RESIZER) ---
         const resizer = document.getElementById('resizer');
         const editorPane = document.getElementById('editorPane');
         const workspace = document.getElementById('workspace');
@@ -758,8 +1597,8 @@ for vards, skaits in biezakie:
             }
         });
 
-        // --- 10. TERMINĀLIS, INPUT VĒSTURE UN KLIKŠĶINĀMIE TRACEBACK ---
-        function appendTerminal(text, type = 'stdout') {
+        // --- 13. TERMINĀLIS, MATPLOTLIB GRAFIKI UN INPUT VĒSTURE ---
+        window.appendTerminal = function(text, type = 'stdout') {
             if (type === 'stderr') {
                 renderSmartTraceback(text);
                 terminalOutput.scrollTop = terminalOutput.scrollHeight;
@@ -774,9 +1613,22 @@ for vards, skaits in biezakie:
             span.textContent = text;
             terminalOutput.appendChild(span);
             terminalOutput.scrollTop = terminalOutput.scrollHeight;
-        }
+        };
 
-        // Atpazīst Python kļūdu rindiņas (File "main.py", line 4) un padara tās klikšķināmas
+        // Pārtver Matplotlib plt.show() un attēlo tīru PNG grafiku tieši konsolē
+        window.appendTerminalPlot = function(base64Png) {
+            const wrapper = document.createElement('div');
+            wrapper.className = 'my-2.5 p-2 rounded-lg border border-zinc-200/80 dark:border-zinc-800 bg-white inline-block max-w-full shadow-xs';
+            const img = document.createElement('img');
+            img.src = `data:image/png;base64,${base64Png}`;
+            img.alt = 'Matplotlib grafiks';
+            img.className = 'max-w-full h-auto rounded';
+            wrapper.appendChild(img);
+            terminalOutput.appendChild(wrapper);
+            terminalOutput.appendChild(document.createElement('br'));
+            terminalOutput.scrollTop = terminalOutput.scrollHeight;
+        };
+
         function renderSmartTraceback(text) {
             const container = document.createElement('span');
             container.className = 'text-rose-600/90 dark:text-rose-400/95 whitespace-pre-wrap break-words';
@@ -784,6 +1636,7 @@ for vards, skaits in biezakie:
             const regex = /File "([^"]+)", line (\d+)/g;
             let lastIndex = 0;
             let match;
+            const list = getActiveFileList();
 
             while ((match = regex.exec(text)) !== null) {
                 if (match.index > lastIndex) {
@@ -793,7 +1646,7 @@ for vards, skaits in biezakie:
                 const fileName = match[1];
                 const lineNum = parseInt(match[2], 10);
 
-                if (state.files.some(f => f.name === fileName)) {
+                if (list.some(f => f.name === fileName)) {
                     const link = document.createElement('button');
                     link.type = 'button';
                     link.textContent = fullMatch;
@@ -837,16 +1690,15 @@ for vards, skaits in biezakie:
         });
 
         terminalOutput.addEventListener('click', (e) => {
-            if (e.target.tagName === 'BUTTON') return;
+            if (e.target.tagName === 'BUTTON' || e.target.tagName === 'IMG') return;
             const activeField = terminalOutput.querySelector('input.inline-stdin');
             if (activeField) activeField.focus();
         });
 
-        // Tiešs, iebūvēts ievades lauks konsoles rindā ar komandu vēsturi (Up/Down bultiņas)
         window.js_inline_input = function(promptText) {
             return new Promise((resolve, reject) => {
                 if (promptText) {
-                    appendTerminal(String(promptText), 'stdout');
+                    window.appendTerminal(String(promptText), 'stdout');
                 }
 
                 const input = document.createElement('input');
@@ -873,7 +1725,7 @@ for vards, skaits in biezakie:
                         if (val.trim() !== '') stdinHistory.push(val);
                         cleanup();
                         input.remove();
-                        appendTerminal(val + '\n', 'input-echo');
+                        window.appendTerminal(val + '\n', 'input-echo');
                         resolve(val);
                     } else if (e.key === 'ArrowUp') {
                         e.preventDefault();
@@ -896,7 +1748,7 @@ for vards, skaits in biezakie:
                 activeInputCancel = () => {
                     cleanup();
                     input.remove();
-                    appendTerminal('^C\n', 'stderr');
+                    window.appendTerminal('^C\n', 'stderr');
                     reject(new Error('KeyboardInterrupt: Izpildi apturēja lietotājs.'));
                 };
 
@@ -904,12 +1756,12 @@ for vards, skaits in biezakie:
             });
         };
 
-        // --- 11. PYODIDE DZINĒJS UN KODA IZPILDĪŠANA ---
+        // --- 14. PYODIDE DZINĒJS UN KODA IZPILDĪŠANA ---
         async function initPyodide() {
             try {
                 pyodideInstance = await loadPyodide({
-                    stdout: (t) => appendTerminal(t + '\n', 'stdout'),
-                    stderr: (t) => appendTerminal(t + '\n', 'stderr')
+                    stdout: (t) => window.appendTerminal(t + '\n', 'stdout'),
+                    stderr: (t) => window.appendTerminal(t + '\n', 'stderr')
                 });
                 headerEngineDot.className = 'w-2 h-2 rounded-full bg-emerald-500';
                 headerEngineDot.title = 'Python 3.11 gatavs';
@@ -922,7 +1774,7 @@ for vards, skaits in biezakie:
                 statusDot.className = 'w-1.5 h-1.5 rounded-full bg-rose-500';
                 engineStatusText.textContent = 'Dzinēja kļūda';
                 clearTerminal();
-                appendTerminal(`Kļūda ielādējot Python dzinēju: ${err.message}`, 'stderr');
+                window.appendTerminal(`Kļūda ielādējot Python dzinēju: ${err.message}`, 'stderr');
             }
         }
 
@@ -952,18 +1804,31 @@ for vards, skaits in biezakie:
 
             setRunningUI(true);
             clearTerminal();
-            const current = state.files.find(f => f.id === state.activeFileId);
+            const list = getActiveFileList();
+            const current = list.find(f => f.id === getActiveId()) || list[0];
 
             try {
-                // Ieraksta visus failus virtuālajā failu sistēmā un notīra iepriekšējos moduļu kešus
-                for (const f of state.files) {
+                // Automātiski ielādē matplotlib/numpy, ja kods tos importē
+                if (/\bimport\s+matplotlib\b|\bfrom\s+matplotlib\b/.test(current.content) && !installedPackages.has('matplotlib')) {
+                    window.appendTerminal('Ielādē matplotlib bibliotēku...\n', 'stdout');
+                    await pyodideInstance.loadPackage('matplotlib');
+                    installedPackages.add('matplotlib');
+                    renderInstalledPackages();
+                }
+                if (/\bimport\s+numpy\b|\bfrom\s+numpy\b/.test(current.content) && !installedPackages.has('numpy')) {
+                    await pyodideInstance.loadPackage('numpy');
+                    installedPackages.add('numpy');
+                    renderInstalledPackages();
+                }
+
+                for (const f of list) {
                     pyodideInstance.FS.writeFile(f.name, f.content, { encoding: 'utf8' });
                 }
 
-                const moduleNames = state.files.map(f => f.name.replace(/\.py$/, ''));
+                const moduleNames = list.map(f => f.name.replace(/\.py$/, ''));
 
                 await pyodideInstance.runPythonAsync(`
-import sys, builtins, js, importlib
+import sys, builtins, js, importlib, io, base64
 
 for _m in ${JSON.stringify(moduleNames)}:
     if _m in sys.modules:
@@ -984,6 +1849,22 @@ async def _async_input(prompt=""):
     return await js.js_inline_input(str(prompt))
 
 builtins.input = _async_input
+
+# Pārtver matplotlib plt.show() un nosūta attēlu uz termināli
+try:
+    import matplotlib
+    matplotlib.use('Agg')
+    import matplotlib.pyplot as plt
+    def _pylv_show(*args, **kwargs):
+        buf = io.BytesIO()
+        plt.savefig(buf, format='png', bbox_inches='tight')
+        buf.seek(0)
+        b64 = base64.b64encode(buf.read()).decode('utf-8')
+        js.appendTerminalPlot(b64)
+        plt.close('all')
+    plt.show = _pylv_show
+except Exception:
+    pass
 `);
 
                 const runnerScript = `
@@ -1050,7 +1931,7 @@ await _ns["__py_lv_entry__"]()
                 let msg = err.message || String(err);
                 const tbIdx = msg.indexOf('Traceback (most recent call last):');
                 if (tbIdx !== -1) msg = msg.slice(tbIdx);
-                appendTerminal(msg + '\n', 'stderr');
+                window.appendTerminal(msg + '\n', 'stderr');
                 execMeta.textContent = 'Kļūda';
                 statusExecBadge.textContent = 'Izpildes kļūda';
                 statusExecBadge.classList.remove('hidden');
@@ -1061,7 +1942,100 @@ await _ns["__py_lv_entry__"]()
 
         runBtn.addEventListener('click', runPythonCode);
 
-        // --- 12. KOMANDU PALETE (CTRL+K / CMD+K) ---
+        // --- 15. KONTA MODĀLA NOTIKUMI (GOOGLE + E-PASTS + RTDB) ---
+        const accountModal = document.getElementById('accountModal');
+        const authErrorBox = document.getElementById('authErrorBox');
+
+        function openAccountModal() {
+            authErrorBox.classList.add('hidden');
+            document.getElementById('customApiKeyInput').value = localStorage.getItem(CUSTOM_API_KEY_STORAGE) || '';
+            accountModal.classList.remove('hidden');
+        }
+
+        document.getElementById('accountBtn').addEventListener('click', openAccountModal);
+        document.getElementById('syncStatusBtn').addEventListener('click', openAccountModal);
+        document.getElementById('closeAccountModal').addEventListener('click', () => accountModal.classList.add('hidden'));
+        accountModal.addEventListener('click', (e) => { if (e.target === accountModal) accountModal.classList.add('hidden'); });
+
+        document.getElementById('googleSignInBtn').addEventListener('click', async () => {
+            if (!auth) return;
+            authErrorBox.classList.add('hidden');
+            try {
+                const provider = new GoogleAuthProvider();
+                await signInWithPopup(auth, provider);
+                showToast('Veiksmīgi pieslēdzies ar Google!');
+            } catch (err) {
+                authErrorBox.innerHTML = formatFirebaseErrorLV(err);
+                authErrorBox.classList.remove('hidden');
+            }
+        });
+
+        document.getElementById('emailAuthForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            if (!auth) return;
+            authErrorBox.classList.add('hidden');
+            const email = document.getElementById('authEmailInput').value.trim();
+            const pass = document.getElementById('authPassInput').value;
+            try {
+                await signInWithEmailAndPassword(auth, email, pass);
+                showToast('Veiksmīgi pieslēdzies!');
+            } catch (err) {
+                authErrorBox.innerHTML = formatFirebaseErrorLV(err);
+                authErrorBox.classList.remove('hidden');
+            }
+        });
+
+        document.getElementById('emailRegisterBtn').addEventListener('click', async () => {
+            if (!auth) return;
+            authErrorBox.classList.add('hidden');
+            const email = document.getElementById('authEmailInput').value.trim();
+            const pass = document.getElementById('authPassInput').value;
+            if (!email || pass.length < 6) {
+                authErrorBox.textContent = 'Ievadi derīgu e-pastu un paroli (vismaz 6 simboli).';
+                authErrorBox.classList.remove('hidden');
+                return;
+            }
+            try {
+                await createUserWithEmailAndPassword(auth, email, pass);
+                showToast('Konts izveidots un pieslēgts!');
+            } catch (err) {
+                authErrorBox.innerHTML = formatFirebaseErrorLV(err);
+                authErrorBox.classList.remove('hidden');
+            }
+        });
+
+        document.getElementById('saveCustomApiKeyBtn').addEventListener('click', () => {
+            const val = document.getElementById('customApiKeyInput').value.trim();
+            if (val) {
+                localStorage.setItem(CUSTOM_API_KEY_STORAGE, val);
+                showToast('API atslēga saglabāta! Pārlādē lapu...');
+                setTimeout(() => window.location.reload(), 900);
+            }
+        });
+
+        document.getElementById('forceSyncBtn').addEventListener('click', async () => {
+            await pushFilesToCloud();
+            showToast('Faili sinhronizēti ar Firebase RTDB');
+        });
+
+        document.getElementById('exportBackupBtn').addEventListener('click', () => {
+            const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `py_lv_backup_${new Date().toISOString().slice(0, 10)}.json`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast('Dublējumkopija eksportēta');
+        });
+
+        document.getElementById('signOutBtn').addEventListener('click', async () => {
+            if (!auth) return;
+            await signOut(auth);
+            showToast('Izrakstījies no konta');
+        });
+
+        // --- 16. KOMANDU PALETE (CTRL+K / CMD+K) ---
         const cmdModal = document.getElementById('cmdModal');
         const cmdInput = document.getElementById('cmdInput');
         const cmdList = document.getElementById('cmdList');
@@ -1069,15 +2043,21 @@ await _ns["__py_lv_entry__"]()
         let filteredCommands = [];
 
         function getAllCommands() {
+            const list = getActiveFileList();
             const actions = [
                 { group: 'Darbības', icon: 'fa-play', label: 'Palaist aktīvo failu', shortcut: 'Ctrl+Enter', action: () => runPythonCode() },
-                { group: 'Darbības', icon: 'fa-wand-magic-sparkles', label: 'Sakārtot koda formatējumu', shortcut: '', action: () => formatCurrentCode() },
+                { group: 'Darbības', icon: 'fa-wand-magic-sparkles', label: 'Formatēt Python kodu (PEP 8)', shortcut: 'Shift+Alt+F', action: () => formatCurrentCode() },
+                { group: 'Darbības', icon: 'fa-share-nodes', label: 'Dalīties ar kodu (kopēt publisku saiti)', shortcut: '', action: () => openShareModal() },
+                { group: 'Darbības', icon: 'fa-cube', label: 'Instalēt Python pakotnes (micropip)', shortcut: '', action: () => openPkgModal() },
+                { group: 'Darbības', icon: 'fa-magnifying-glass', label: 'Meklēt un aizstāt kodā', shortcut: 'Ctrl+F', action: () => editor.execCommand('find') },
                 { group: 'Darbības', icon: 'fa-eraser', label: 'Notīrīt konsoli', shortcut: '', action: () => clearTerminal() },
                 { group: 'Darbības', icon: 'fa-file-circle-plus', label: 'Izveidot jaunu .py failu', shortcut: '', action: () => createNewFile() },
                 { group: 'Darbības', icon: 'fa-expand', label: 'Pārslēgt fokusa (Zen) režīmu', shortcut: 'Alt+Z', action: () => toggleZenMode() },
                 { group: 'Darbības', icon: 'fa-circle-half-stroke', label: 'Pārslēgt gaišo / tumšo tēmu', shortcut: '', action: () => toggleTheme() },
+                { group: 'Mākonis', icon: 'fa-cloud', label: currentUser ? 'Atvērt konta un sinhronizācijas iestatījumus' : 'Pieslēgties Firebase mākoņa kontam', shortcut: '', action: () => openAccountModal() },
+                { group: 'Mākonis', icon: 'fa-arrows-rotate', label: 'Sinhronizēt failus ar Firebase RTDB', shortcut: '', action: () => currentUser ? pushFilesToCloud() : openAccountModal() },
                 { group: 'Faili', icon: 'fa-download', label: 'Lejupielādēt aktīvo .py failu', shortcut: '', action: () => downloadActiveFile() },
-                { group: 'Faili', icon: 'fa-box-archive', label: 'Lejupielādēt visus failus kopā', shortcut: '', action: () => downloadAllBundle() },
+                { group: 'Faili', icon: 'fa-file-zipper', label: 'Lejupielādēt visu projektu kā .zip arhīvu', shortcut: '', action: () => downloadProjectZip() },
                 { group: 'Faili', icon: 'fa-upload', label: 'Augšupielādēt .py failu no datora', shortcut: '', action: () => uploadInput.click() },
                 {
                     group: 'Faili',
@@ -1085,6 +2065,7 @@ await _ns["__py_lv_entry__"]()
                     label: 'Atiestatīt darba vidi uz sākuma stāvokli',
                     shortcut: '',
                     action: () => {
+                        if (isViewingShared) exitSharedPreview();
                         state.files = JSON.parse(JSON.stringify(defaultFiles));
                         state.activeFileId = 'f-1';
                         editor.setValue(state.files[0].content);
@@ -1096,11 +2077,11 @@ await _ns["__py_lv_entry__"]()
                 }
             ];
 
-            const fileSwitchers = state.files.map(f => ({
+            const fileSwitchers = list.map(f => ({
                 group: 'Atvērt failu',
                 icon: 'fa-file-code',
                 label: f.name,
-                shortcut: f.id === state.activeFileId ? 'Aktīvs' : '',
+                shortcut: f.id === getActiveId() ? 'Aktīvs' : '',
                 action: () => switchToFile(f.id)
             }));
 
@@ -1110,11 +2091,11 @@ await _ns["__py_lv_entry__"]()
                 label: `${item.title} — ${item.desc}`,
                 shortcut: '',
                 action: () => {
-                    const current = state.files.find(f => f.id === state.activeFileId);
+                    const current = list.find(f => f.id === getActiveId());
                     if (current) {
                         current.content = item.code;
                         editor.setValue(item.code);
-                        saveWorkspace();
+                        if (!isViewingShared) saveWorkspace();
                         showToast(`Ielādēts piemērs: ${item.title}`);
                     }
                 }
@@ -1232,13 +2213,18 @@ await _ns["__py_lv_entry__"]()
             } else if (e.altKey && e.key.toLowerCase() === 'z') {
                 e.preventDefault();
                 toggleZenMode();
-            } else if (e.key === 'Escape' && document.body.classList.contains('zen-mode') && cmdModal.classList.contains('hidden')) {
-                toggleZenMode(false);
+            } else if (e.key === 'Escape') {
+                if (!pkgModal.classList.contains('hidden')) pkgModal.classList.add('hidden');
+                else if (!shareModal.classList.contains('hidden')) shareModal.classList.add('hidden');
+                else if (!accountModal.classList.contains('hidden')) accountModal.classList.add('hidden');
+                else if (document.body.classList.contains('zen-mode') && cmdModal.classList.contains('hidden')) toggleZenMode(false);
             }
         });
 
-        // --- 13. SĀKOTNĒJĀ INICIALIZĀCIJA ---
+        // --- 17. SĀKOTNĒJĀ INICIALIZĀCIJA ---
+        initFirebase();
         renderTabs();
+        checkIncomingShareUrl();
         window.addEventListener('load', initPyodide);
     </script>
 </body>
