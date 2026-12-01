@@ -346,7 +346,7 @@
       border: 1px solid var(--border);
       border-radius: 12px;
       width: 100%;
-      max-width: 400px;
+      max-width: 420px;
       padding: 20px;
       box-shadow: 0 20px 40px rgba(0, 0, 0, 0.4);
     }
@@ -370,6 +370,7 @@
       display: flex;
       justify-content: flex-end;
       gap: 8px;
+      flex-wrap: wrap;
     }
 
     .btn-primary {
@@ -392,6 +393,30 @@
       border-radius: 6px;
       font-size: 12px;
       cursor: pointer;
+    }
+
+    /* Cloud Works List inside Modal */
+    .works-list {
+      max-height: 220px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-bottom: 14px;
+    }
+    .work-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      font-family: var(--font-mono);
+      font-size: 12px;
+    }
+    .work-item.active-work {
+      border-color: var(--accent);
     }
 
     /* Command Palette */
@@ -455,6 +480,9 @@
 </head>
 <body>
 
+  <!-- Hidden file upload -->
+  <input type="file" id="upload-input" accept=".py,.txt" multiple style="display:none;" onchange="handleFileUpload(event)" />
+
   <!-- Top Bar -->
   <header class="topbar">
     <div class="brand">
@@ -464,7 +492,7 @@
 
     <div class="tabs-bar" id="tabs-bar"></div>
 
-    <button class="icon-btn" onclick="createNewFile()" title="Jauns fails">+ Fails</button>
+    <button class="icon-btn" onclick="createNewFile()" title="Jauns darbs / fails">+ Darbs</button>
 
     <div style="display:flex; align-items:center; gap:6px;">
       <select id="examples-select" class="icon-btn" onchange="loadExample(this.value)" title="Piemēri">
@@ -477,7 +505,7 @@
 
       <button class="icon-btn" onclick="openPkgModal()" title="Instalēt Python pakotnes">Pakotnes</button>
       <button class="icon-btn" onclick="openCmdPalette()" title="Komandu palete (Ctrl+K)">⌘K</button>
-      <button class="icon-btn" id="admin-btn" onclick="openAdminModal()">🔒 Admin</button>
+      <button class="icon-btn" id="admin-btn" onclick="openAdminModal()">🔒 Mākonis</button>
       <button class="run-btn" id="run-btn" onclick="runCode()" disabled title="Palaist (Ctrl+Enter)">▶ Palaist</button>
     </div>
   </header>
@@ -486,9 +514,11 @@
   <main class="workspace" id="workspace">
     <section class="editor-pane" id="editor-pane">
       <div class="pane-header">
-        <span id="active-filename">main.py</span>
-        <div style="display:flex; gap:8px;">
-          <span style="cursor:pointer;" onclick="downloadZip()" title="Lejupielādēt .zip">ZIP</span>
+        <span id="active-filename">darbs_1.py</span>
+        <div style="display:flex; gap:10px;">
+          <span style="cursor:pointer;" onclick="document.getElementById('upload-input').click()" title="Augšupielādēt .py">Augšupielādēt</span>
+          <span style="cursor:pointer;" onclick="downloadActiveFile()" title="Lejupielādēt aktīvo failu">.PY</span>
+          <span style="cursor:pointer;" onclick="downloadZip()" title="Lejupielādēt visus darbus .zip">ZIP</span>
           <span style="cursor:pointer;" onclick="toggleTheme()" title="Mainīt tēmu">Tēma</span>
         </div>
       </div>
@@ -500,7 +530,10 @@
     <section class="console-pane">
       <div class="pane-header">
         <span>Konsole</span>
-        <span style="cursor:pointer;" onclick="clearConsole()">Notīrīt</span>
+        <div style="display:flex; gap:10px;">
+          <span style="cursor:pointer;" onclick="copyConsole()" title="Kopēt izvadi">Kopēt</span>
+          <span style="cursor:pointer;" onclick="clearConsole()">Notīrīt</span>
+        </div>
       </div>
       <div class="console-output" id="console-output">
         <div class="line-sys">Ielādē Python 3.11 vidi...</div>
@@ -516,7 +549,7 @@
   <footer class="statusbar">
     <div class="status-group">
       <span id="status-py">Python 3.11: ielādē...</span>
-      <span id="status-sync">Krātuve: Lokāli</span>
+      <span id="status-sync" style="cursor:pointer;" onclick="openAdminModal()">Krātuve: Lokāli</span>
     </div>
     <div class="status-group">
       <span id="status-time"></span>
@@ -524,12 +557,12 @@
     </div>
   </footer>
 
-  <!-- Admin / JSONBin Sync Modal -->
+  <!-- Admin / JSONBin Cloud Works Modal -->
   <div class="modal-backdrop" id="admin-modal" onclick="if(event.target===this) closeModal('admin-modal')">
     <div class="modal">
-      <h3 id="admin-modal-title">🔒 Mākoņa sinhronizācija</h3>
-      <p id="admin-modal-desc">Ievadi paroli, lai pieslēgtos savai JSONBin mākoņa krātuvei un sinhronizētu failus starp ierīcēm.</p>
+      <h3 id="admin-modal-title">🔒 Mākoņa darbi un sinhronizācija</h3>
       <div id="admin-login-form">
+        <p>Ievadi paroli, lai piekļūtu saviem mākonī saglabātajiem darbiem no datora vai telefona.</p>
         <input type="password" id="admin-pass-input" placeholder="Parole..." onkeydown="if(event.key==='Enter') checkAdminPassword()" />
         <div class="modal-actions">
           <button class="icon-btn" onclick="closeModal('admin-modal')">Atcelt</button>
@@ -537,8 +570,10 @@
         </div>
       </div>
       <div id="admin-logged-in" style="display:none;">
-        <p style="color:var(--green);">✓ Pieslēgts mākonim. Visi faili tiek automātiski saglabāti.</p>
+        <p style="color:var(--green); margin-bottom:10px;">✓ Pieslēgts mākonim. Visi darbi tiek automātiski saglabāti.</p>
+        <div class="works-list" id="modal-works-list"></div>
         <div class="modal-actions">
+          <button class="icon-btn" onclick="createNewFile(); renderModalWorksList();">+ Jauns darbs</button>
           <button class="icon-btn" onclick="syncFromCloud(true)">Atjaunot no mākoņa</button>
           <button class="btn-danger" onclick="adminLogout()">Iziet</button>
         </div>
@@ -562,7 +597,7 @@
   <!-- Command Palette -->
   <div class="modal-backdrop" id="cmd-modal" onclick="if(event.target===this) closeModal('cmd-modal')">
     <div class="modal" style="max-width:460px;">
-      <input type="text" id="cmd-search" placeholder="Meklēt darbību..." oninput="filterCommands()" />
+      <input type="text" id="cmd-search" placeholder="Meklēt darbību vai darbu..." oninput="filterCommands()" />
       <div class="cmd-list" id="cmd-list"></div>
     </div>
   </div>
@@ -580,13 +615,13 @@
     let cloudRecordCache = null;
     let syncTimer = null;
 
-    // === Failu stāvoklis ===
+    // === Failu / Darbu stāvoklis ===
     const DEFAULT_FILES = {
-      "main.py": `# Sveicināts py.lv Python 3.11 vidē!\n\ndef sveiciens(vards):\n    return f"Sveiks, {vards}! Laipni lūgts kodēt."\n\nprint(sveiciens("Skolēn"))\n\nfor i in range(1, 4):\n    print(f"Solis {i}: {i ** 2}")\n`
+      "darbs_1.py": `# Sveicināts py.lv Python 3.11 vidē!\n# Vari izveidot 10+ dažādus darbus (spied "+ Darbs") un saglabāt tos mākonī.\n\ndef sveiciens(vards):\n    return f"Sveiks, {vards}! Laipni lūgts kodēt."\n\nprint(sveiciens("Skolēn"))\n\nfor i in range(1, 4):\n    print(f"Solis {i}: {i ** 2}")\n`
     };
 
     let files = JSON.parse(localStorage.getItem("pylv_files") || "null") || { ...DEFAULT_FILES };
-    let activeFile = localStorage.getItem("pylv_active") || Object.keys(files)[0] || "main.py";
+    let activeFile = localStorage.getItem("pylv_active") || Object.keys(files)[0] || "darbs_1.py";
     if (!files[activeFile]) activeFile = Object.keys(files)[0];
 
     // === CodeMirror inicializācija ===
@@ -635,6 +670,7 @@
         tab.className = `tab ${name === activeFile ? "active" : ""}`;
         tab.onclick = () => switchFile(name);
         tab.ondblclick = () => renameFile(name);
+        tab.title = "Klikšķini, lai atvērtu · Dubultklikšķis, lai pārsauktu";
 
         const label = document.createElement("span");
         label.textContent = name;
@@ -652,7 +688,7 @@
         }
         bar.appendChild(tab);
       });
-      document.getElementById("active-filename").textContent = activeFile;
+      document.getElementById("active-filename").textContent = `${activeFile} (${Object.keys(files).length} darbi)`;
     }
 
     function switchFile(name) {
@@ -664,14 +700,14 @@
     }
 
     function createNewFile() {
-      let idx = 1;
-      let name = `fails_${idx}.py`;
-      while (files[name]) { idx++; name = `fails_${idx}.py`; }
-      const custom = prompt("Jaunā faila nosaukums:", name);
+      let idx = Object.keys(files).length + 1;
+      let name = `darbs_${idx}.py`;
+      while (files[name]) { idx++; name = `darbs_${idx}.py`; }
+      const custom = prompt("Jaunā darba / faila nosaukums:", name);
       if (!custom) return;
       const cleanName = custom.endsWith(".py") ? custom : `${custom}.py`;
       if (files[cleanName]) {
-        showToast("Fails ar šādu nosaukumu jau eksistē!");
+        showToast("Darbs ar šādu nosaukumu jau eksistē!");
         return;
       }
       files[cleanName] = `# ${cleanName}\n`;
@@ -681,11 +717,11 @@
     }
 
     function renameFile(oldName) {
-      const next = prompt("Jaunais faila nosaukums:", oldName);
+      const next = prompt("Jaunais darba nosaukums:", oldName);
       if (!next || next === oldName) return;
       const cleanName = next.endsWith(".py") ? next : `${next}.py`;
       if (files[cleanName]) {
-        showToast("Fails ar šādu nosaukumu jau eksistē!");
+        showToast("Darbs ar šādu nosaukumu jau eksistē!");
         return;
       }
       files[cleanName] = files[oldName];
@@ -698,7 +734,7 @@
 
     function deleteFile(name) {
       if (Object.keys(files).length <= 1) return;
-      if (!confirm(`Dzēst failu "${name}"?`)) return;
+      if (!confirm(`Dzēst darbu "${name}"?`)) return;
       delete files[name];
       if (activeFile === name) activeFile = Object.keys(files)[0];
       saveLocal();
@@ -715,16 +751,35 @@
       const btn = document.getElementById("admin-btn");
       const status = document.getElementById("status-sync");
       if (isAdmin) {
-        btn.innerHTML = "🟢 Mākonis";
-        status.textContent = "Krātuve: JSONBin (Pieslēgts)";
+        btn.innerHTML = `🟢 Mākonis (${Object.keys(files).length})`;
+        status.textContent = "Krātuve: Mākonis (Pieslēgts)";
         document.getElementById("admin-login-form").style.display = "none";
         document.getElementById("admin-logged-in").style.display = "block";
+        renderModalWorksList();
       } else {
-        btn.innerHTML = "🔒 Admin";
+        btn.innerHTML = "🔒 Mākonis";
         status.textContent = "Krātuve: Lokāli";
         document.getElementById("admin-login-form").style.display = "block";
         document.getElementById("admin-logged-in").style.display = "none";
       }
+    }
+
+    function renderModalWorksList() {
+      const list = document.getElementById("modal-works-list");
+      if (!list) return;
+      list.innerHTML = "";
+      Object.keys(files).forEach(name => {
+        const row = document.createElement("div");
+        row.className = `work-item ${name === activeFile ? "active-work" : ""}`;
+        row.innerHTML = `
+          <span style="cursor:pointer; flex:1;" onclick="switchFile('${name}'); closeModal('admin-modal');">${name}</span>
+          <div style="display:flex; gap:6px;">
+            <button class="icon-btn" style="padding:2px 6px;" onclick="renameFile('${name}'); renderModalWorksList();">Pārsaukt</button>
+            ${Object.keys(files).length > 1 ? `<button class="icon-btn" style="padding:2px 6px; color:var(--red);" onclick="deleteFile('${name}'); renderModalWorksList();">Dzēst</button>` : ""}
+          </div>
+        `;
+        list.appendChild(row);
+      });
     }
 
     function openAdminModal() {
@@ -742,8 +797,7 @@
         sessionStorage.setItem("pylv_admin", "true");
         document.getElementById("admin-pass-input").value = "";
         updateAdminUI();
-        closeModal("admin-modal");
-        showToast("Piekļuve atļauta! Sinhronizē ar mākoni...");
+        showToast("Piekļuve atļauta! Ielādē darbus no mākoņa...");
         syncFromCloud(false);
       } else {
         showToast("Nepareiza parole!");
@@ -769,12 +823,18 @@
         cloudRecordCache = data.record || {};
 
         if (cloudRecordCache.py_files && Object.keys(cloudRecordCache.py_files).length > 0) {
-          if (forceOverwrite || Object.keys(files).length === 1 && files["main.py"] === DEFAULT_FILES["main.py"]) {
+          const isDefaultOnly = Object.keys(files).length === 1 && files["darbs_1.py"] === DEFAULT_FILES["darbs_1.py"];
+          if (forceOverwrite || isDefaultOnly) {
             files = cloudRecordCache.py_files;
             saveLocal();
             switchFile(Object.keys(files)[0]);
-            showToast("Faili atjaunoti no mākoņa!");
+            updateAdminUI();
+            showToast(`Ielādēti ${Object.keys(files).length} darbi no mākoņa!`);
           } else {
+            // Apvieno mākoņa un lokālos darbus, lai neviens darbs nepazustu
+            files = { ...cloudRecordCache.py_files, ...files };
+            saveLocal();
+            renderTabs();
             await pushToCloud();
           }
         } else {
@@ -790,7 +850,7 @@
       if (!isAdmin) return;
       document.getElementById("status-sync").textContent = "Krātuve: Saglabā...";
       clearTimeout(syncTimer);
-      syncTimer = setTimeout(pushToCloud, 1200);
+      syncTimer = setTimeout(pushToCloud, 1000);
     }
 
     async function pushToCloud() {
@@ -813,6 +873,7 @@
           body: JSON.stringify(cloudRecordCache)
         });
         document.getElementById("status-sync").textContent = "Krātuve: Saglabāts mākonī";
+        document.getElementById("admin-btn").innerHTML = `🟢 Mākonis (${Object.keys(files).length})`;
       } catch (e) {
         document.getElementById("status-sync").textContent = "Krātuve: Kļūda saglabājot";
       }
@@ -842,7 +903,6 @@
       const span = document.createElement("span");
       if (className) span.className = className;
 
-      // Padara kļūdas rindiņu numurus klikšķināmus
       if (className === "line-err") {
         const escaped = text.replace(/&/g, "&").replace(/</g, "<").replace(/>/g, ">");
         span.innerHTML = escaped.replace(/File "([^"]+)", line (\d+)/g, (match, file, line) => {
@@ -865,6 +925,12 @@
 
     function clearConsole() {
       document.getElementById("console-output").innerHTML = "";
+    }
+
+    function copyConsole() {
+      const text = document.getElementById("console-output").innerText;
+      navigator.clipboard.writeText(text);
+      showToast("Konsoles saturs nokopēts!");
     }
 
     window.requestPyInput = function(promptText) {
@@ -909,7 +975,6 @@
       const startTime = performance.now();
 
       try {
-        // Ieraksta visus failus virtuālajā failu sistēmā, lai strādā import
         for (const [fname, content] of Object.entries(files)) {
           pyodide.FS.writeFile(fname, content);
         }
@@ -917,7 +982,6 @@
         pyodide.setStdout({ batched: (msg) => appendConsole(msg + "\n") });
         pyodide.setStderr({ batched: (msg) => appendConsole(msg + "\n", "line-err") });
 
-        // Pielāgo input() un matplotlib attēlošanu
         await pyodide.runPythonAsync(`
 import builtins, js, base64, io
 async def _async_input(prompt=""):
@@ -940,7 +1004,6 @@ except ImportError:
     pass
 `);
 
-        // Automātiski pārveido input() izsaukumus par await input()
         let codeToRun = files[activeFile].replace(/\binput\s*\(/g, "await input(");
         await pyodide.runPythonAsync(codeToRun, { filename: activeFile });
 
@@ -992,11 +1055,11 @@ except ImportError:
       }
     }
 
-    // === Piemēri un Rīki ===
+    // === Piemēri un Failu Rīki ===
     const EXAMPLES = {
       hello: `# Sveika, pasaule!\nvards = "Python"\nprint(f"Sveika, {vards} pasaule!")\n`,
       calc: `# Vienkāršs kalkulators\na = float(input("Ievadi pirmo skaitli: "))\nb = float(input("Ievadi otro skaitli: "))\nprint(f"Summa: {a + b}")\nprint(f"Reizinājums: {a * b}")\n`,
-      guess: `import random\nslepenais = random.randint(1, 10)\nminējums = int(input("Uzmini skaitli no 1 līdz 10: "))\nif minējums == slepenais:\n    print("Apsveicu! Uzminēji!")\nelse:\n    print(f"Neuzminēji, pareizais skaitlis bija {slepenais}.")\n`,
+      guess: `import random\nslepenais = random.randint(1, 10)\nminejums = int(input("Uzmini skaitli no 1 līdz 10: "))\nif minejums == slepenais:\n    print("Apsveicu! Uzminēji!")\nelse:\n    print(f"Neuzminēji, pareizais skaitlis bija {slepenais}.")\n`,
       plot: `# Vispirms instalē 'matplotlib' un 'numpy' sadaļā Pakotnes!\nimport numpy as np\nimport matplotlib.pyplot as plt\n\nx = np.linspace(0, 2 * np.pi, 100)\ny = np.sin(x)\n\nplt.plot(x, y, label="sin(x)", color="#3b82f6")\nplt.title("Sinusoīdas grafiks")\nplt.grid(True)\nplt.legend()\nplt.show()\n`
     };
 
@@ -1006,13 +1069,38 @@ except ImportError:
       document.getElementById("examples-select").value = "";
     }
 
+    function handleFileUpload(event) {
+      const uploaded = Array.from(event.target.files || []);
+      uploaded.forEach(file => {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          const fname = file.name.endsWith(".py") ? file.name : `${file.name}.py`;
+          files[fname] = e.target.result;
+          saveLocal();
+          scheduleCloudSync();
+          switchFile(fname);
+          showToast(`Ielādēts: ${fname}`);
+        };
+        reader.readAsText(file);
+      });
+      event.target.value = "";
+    }
+
+    function downloadActiveFile() {
+      const blob = new Blob([files[activeFile]], { type: "text/x-python" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = activeFile;
+      a.click();
+    }
+
     async function downloadZip() {
       const zip = new JSZip();
       Object.entries(files).forEach(([name, content]) => zip.file(name, content));
       const blob = await zip.generateAsync({ type: "blob" });
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
-      a.download = "pylv_projekts.zip";
+      a.download = "pylv_visi_darbi.zip";
       a.click();
     }
 
@@ -1029,16 +1117,25 @@ except ImportError:
     }
 
     // === Komandu palete ===
-    const COMMANDS = [
-      { label: "Palaist kodu", key: "Ctrl+Enter", action: () => runCode() },
-      { label: "Jauns fails", key: "+ Fails", action: () => createNewFile() },
-      { label: "Mākoņa sinhronizācija (Admin)", key: "🔒", action: () => openAdminModal() },
-      { label: "Instalēt pakotnes (micropip)", key: "📦", action: () => openPkgModal() },
-      { label: "Lejupielādēt projektu (.zip)", key: "ZIP", action: () => downloadZip() },
-      { label: "Mainīt gaišo / tumšo tēmu", key: "Tēma", action: () => toggleTheme() },
-      { label: "Zen režīms (paslēpt joslas)", key: "Alt+Z", action: () => toggleZen() },
-      { label: "Notīrīt konsoli", key: "Clear", action: () => clearConsole() }
-    ];
+    function getCommands() {
+      const base = [
+        { label: "Palaist kodu", key: "Ctrl+Enter", action: () => runCode() },
+        { label: "Jauns darbs / fails", key: "+ Darbs", action: () => createNewFile() },
+        { label: "Mākoņa darbi un sinhronizācija", key: "🔒", action: () => openAdminModal() },
+        { label: "Instalēt pakotnes (micropip)", key: "📦", action: () => openPkgModal() },
+        { label: "Lejupielādēt aktīvo failu (.py)", key: ".PY", action: () => downloadActiveFile() },
+        { label: "Lejupielādēt visus darbus (.zip)", key: "ZIP", action: () => downloadZip() },
+        { label: "Mainīt gaišo / tumšo tēmu", key: "Tēma", action: () => toggleTheme() },
+        { label: "Zen režīms (paslēpt joslas)", key: "Alt+Z", action: () => toggleZen() },
+        { label: "Notīrīt konsoli", key: "Clear", action: () => clearConsole() }
+      ];
+      const fileCmds = Object.keys(files).map(name => ({
+        label: `Atvērt darbu: ${name}`,
+        key: name === activeFile ? "Aktīvs" : "Fails",
+        action: () => switchFile(name)
+      }));
+      return [...base, ...fileCmds];
+    }
 
     function openCmdPalette() {
       document.getElementById("cmd-modal").classList.add("open");
@@ -1052,7 +1149,7 @@ except ImportError:
       const q = document.getElementById("cmd-search").value.toLowerCase();
       const list = document.getElementById("cmd-list");
       list.innerHTML = "";
-      COMMANDS.filter(c => c.label.toLowerCase().includes(q)).forEach(c => {
+      getCommands().filter(c => c.label.toLowerCase().includes(q)).forEach(c => {
         const div = document.createElement("div");
         div.className = "cmd-item";
         div.innerHTML = `<span>${c.label}</span><span class="cmd-key">${c.key}</span>`;
